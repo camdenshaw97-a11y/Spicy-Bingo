@@ -2,7 +2,7 @@
 
 Every push gets an entry here, newest first. The version is the one shown small on the join screen.
 
-## 1.2.0 · December 6, 2026 · commit `COMMIT`
+## 1.2.0 · December 6, 2026 · commit `6da0e7f`
 
 The extras Camden picked after the second playtest.
 - Private limits: each player taps topics they'd rather skip (oral, sex itself, toys, tied up,
