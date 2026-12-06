@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#1a0714">
+<meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Spicy Bingo</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<style>
+.view { position: relative; display: none; min-height: 100vh; z-index: 1; }
+.view.on { display: block; }
+.wrap { max-width: 480px; margin: 0 auto; padding: 16px 14px calc(30px + env(safe-area-inset-bottom)); box-sizing: border-box; }
+
+/* join */
+#join .wrap { padding-top: 46px; text-align: center; }
+#join .logo { justify-content: center; flex-direction: column; gap: 14px; margin-bottom: 26px; font-size: 44px; }
+#join .logo .mk { width: 96px; height: 96px; }
+.card { padding: 20px 18px; margin-bottom: 12px; text-align: left; }
+.card h3 { font: 900 12px/1 var(--text); letter-spacing: .3em; color: var(--accent2); margin: 0 0 12px; display: flex; justify-content: space-between; }
+.card h3 small { letter-spacing: 0; color: var(--muted); font-weight: 700; }
+label.l { display: block; font: 900 11px/1 var(--text); letter-spacing: .3em; color: var(--accent2); margin: 4px 0 10px; }
+input.in { width: 100%; box-sizing: border-box; font: 800 22px/1.2 var(--text); padding: 13px 16px; border: 0; border-radius: var(--r3); background: var(--pit); color: #fff; box-shadow: inset 0 0 0 1.5px var(--edge); margin-bottom: 16px; outline: none; }
+input.in:focus { box-shadow: inset 0 0 0 2px var(--accent); }
+#code { font: 900 italic 40px/1 var(--display); letter-spacing: .3em; text-align: center; text-transform: uppercase; padding-left: .3em; }
+.faces { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; margin-bottom: 16px; }
+.faces button { border: 0; background: var(--pit); border-radius: 12px; padding: 7px 0; font-size: 22px; box-shadow: inset 0 0 0 1.5px var(--edge); cursor: pointer; }
+.faces button.on { box-shadow: inset 0 0 0 3px var(--accent); background: #3a0d26; }
+.faces button.taken { opacity: .3; }
+.age { display: flex; gap: 10px; align-items: flex-start; text-align: left; font: 700 14px/1.4 var(--text); color: var(--ink3); margin: 0 0 16px; cursor: pointer; }
+.age input { width: 22px; height: 22px; accent-color: var(--accent); flex: none; margin: 0; }
+.wide { width: 100%; font-size: 18px; padding: 17px; }
+#joinErr { color: var(--bad); font-weight: 800; min-height: 20px; margin: 12px 0 0; }
+.or { font: 900 11px/1 var(--text); letter-spacing: .3em; color: var(--muted); margin: 18px 0; }
+.ver { font: 900 11px/1 var(--text); letter-spacing: .3em; color: var(--faint); margin-top: 26px; }
+
+/* play */
+#status { position: sticky; top: 0; z-index: 10; padding: 10px 14px; margin: -16px -14px 12px; background: linear-gradient(var(--bg3) 70%, transparent); }
+#status .in { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 16px; background: var(--slab); box-shadow: inset 0 0 0 1.5px var(--edge); }
+#status .med { font-size: 16px; }
+#status .mid { flex: 1; min-width: 0; }
+#status .mid b { display: block; font: 900 15px/1 var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#status .mid small { display: block; font: 900 10px/1 var(--text); letter-spacing: .2em; color: var(--accent2); margin-top: 5px; }
+#status .heat { font-size: 10px; }
+.big { font: 900 italic 34px/1.1 var(--display); color: #fff; margin: 0 0 8px; text-shadow: var(--neon); }
+.note { font: 400 15px/1.45 var(--text); color: var(--ink3); margin: 10px 0 0; }
+.plist { display: flex; flex-wrap: wrap; gap: 8px; }
+.plist span { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px 5px 5px; background: var(--pit); border-radius: 999px; font: 800 14px/1 var(--text); }
+.plist span .med { font-size: 12px; }
+.plist span.off { opacity: .5; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.qr { display: flex; gap: 14px; align-items: center; }
+.qr img { width: 120px; height: 120px; background: #fff; border-radius: 10px; padding: 6px; flex: none; }
+.qr .c { font: 900 italic 34px/1 var(--display); letter-spacing: .15em; color: #fff; }
+.next { width: 100%; margin: 14px 0 4px; font-size: 17px; padding: 17px; }
+.capbar { font: 900 11px/1 var(--text); letter-spacing: .25em; color: var(--muted); display: flex; justify-content: space-between; margin: 20px 4px 8px; }
+.capbar .away { color: var(--accent2); }
+.capbar .away.one { color: var(--gold); animation: pulse .8s infinite; }
+.intro { text-align: center; padding: 26px 18px; }
+.intro .pat { font-size: 16px; margin: 14px 0; }
+.foot { display: flex; gap: 8px; margin-top: 18px; }
+.foot .btn { flex: 1; }
+.stand > div { display: flex; align-items: center; gap: 10px; padding: 9px 4px; box-shadow: inset 0 -1px 0 #ffffff12; font: 800 16px/1 var(--text); }
+.stand > div b { flex: 1; }
+.stand .w { color: var(--gold); }
+.award { display: flex; gap: 10px; align-items: center; padding: 10px 0; }
+.award b { display: block; font: 900 12px/1 var(--text); letter-spacing: .2em; color: var(--gold); }
+.award small { color: var(--ink3); font-size: 14px; }
+#offline { position: fixed; left: 50%; top: 12px; transform: translateX(-50%); z-index: 60; background: var(--red-bg); color: #fff; font: 900 12px/1 var(--text); letter-spacing: .2em; padding: 10px 16px; border-radius: 999px; display: none; }
+#offline.on { display: block; }
+</style>
+</head>
+<body>
+<div id="offline">RECONNECTING…</div>
+
+<section class="view on" id="join"><div class="wrap">
+  <div class="logo"><span class="mk" id="jlogo"></span><b>Spicy Bingo<small>FOR CONSENTING ADULTS</small></b></div>
+  <div class="card panel">
+    <label class="l" for="nm">YOUR NAME</label>
+    <input class="in" id="nm" maxlength="12" autocomplete="off" autocapitalize="characters" placeholder="Name">
+    <label class="l">PICK A FACE</label>
+    <div class="faces" id="faces"></div>
+    <label class="age"><input type="checkbox" id="adult"> <span>I’m 18 or older, and I’m here by choice. I can pass on anything, any time.</span></label>
+    <label class="l" for="code">ROOM CODE</label>
+    <input class="in" id="code" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="ABCD">
+    <button class="btn wide" id="joinBtn">Join</button>
+    <div id="newBox"><div class="or">OR</div><button class="btn gold wide" id="newBtn">Start a game on this phone</button></div>
+    <div id="joinErr" role="alert"></div>
+  </div>
+  <div class="ver" id="ver"></div>
+</div></section>
+
+<section class="view" id="play"><div class="wrap">
+  <div id="status"><div class="in" id="statusIn"></div></div>
+  <div id="main"></div>
+</div></section>
+
+<script src="/spicy.js"></script>
+<script src="/common.js"></script>
+<script>
+(function () {
+  'use strict';
+  var F = window.Game, B = window.Spicy, $ = F.$, esc = F.esc;
+  var access = document.documentElement.getAttribute('data-access') || 'none';
+  var full = access === 'full';
+  var params = new URLSearchParams(location.search);
+  var qCode = (params.get('code') || '').toUpperCase().slice(0, 4);
+  var sess = F.store.get('sb.seat', null);        // { code, token, name, at }
+  var backup = F.store.get('sb.backup', null);    // { code, blob, admin, got }
+  var face = F.store.get('sb.face', B.FACES[0]);
+  var S = null, me = null, conn = null, hello = null, lastSeq = null, downAt = 0;
+
+  $('#jlogo').innerHTML = F.LOGO;
+  $('#ver').textContent = 'VERSION ' + F.VERSION;
+  $('#nm').value = (sess && sess.name) || F.store.get('sb.name', '');
+  $('#code').value = qCode || (sess && sess.code) || '';
+  $('#adult').checked = !!F.store.get('sb.adult', false);
+  if (!full) $('#newBox').style.display = 'none';
+  if (access.indexOf('room:') === 0 && !qCode) $('#code').value = access.slice(5);
+  function drawFaces() {
+    $('#faces').innerHTML = B.FACES.map(function (f) { return '<button class="' + (f === face ? 'on' : '') + '" data-f="' + f + '">' + f + '</button>'; }).join('');
+  }
+  drawFaces();
+  $('#faces').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    face = b.getAttribute('data-f'); F.store.set('sb.face', face); drawFaces();
+    if (S && me) send({ t: 'face', f: face });
+  });
+  F.pressFx();
+
+  function send(m) { return conn && conn.send(m); }
+  function err(t) { $('#joinErr').textContent = t || ''; }
+  function ready() {
+    var nm = $('#nm').value.trim();
+    if (!nm) { err('Enter your name.'); return null; }
+    if (!$('#adult').checked) { err('Tick the box to say you’re 18+ and here by choice.'); return null; }
+    F.store.set('sb.adult', true); F.store.set('sb.name', nm);
+    F.sfx.unlock();
+    return nm;
+  }
+  function start(h) {
+    hello = h; lastSeq = null;
+    if (!conn) conn = F.connect({ hello: function () { return hello; }, onMessage: onMessage, onStatus: function (ok) { $('#offline').classList.toggle('on', !ok && !!S); if (!ok) downAt = Date.now(); } });
+    else conn.send(h);
+  }
+  $('#joinBtn').addEventListener('click', function () {
+    var nm = ready(); if (!nm) return;
+    var code = $('#code').value.trim().toUpperCase();
+    if (code.length !== 4) return err('Enter the 4-letter room code.');
+    err('');
+    if (sess && sess.code === code && sess.name === nm.toUpperCase()) start({ t: 'rejoin', code: code, token: sess.token, backup: backupFor(code) });
+    else start({ t: 'join', code: code, name: nm, face: face });
+  });
+  $('#newBtn').addEventListener('click', function () {
+    var nm = ready(); if (!nm) return;
+    err('');
+    start({ t: 'create', as: 'phone', name: nm, face: face });
+  });
+  ['nm', 'code'].forEach(function (id) { $('#' + id).addEventListener('keydown', function (e) { if (e.key === 'Enter') $('#joinBtn').click(); }); });
+
+  function backupFor(code) {
+    if (!backup || backup.code !== code || !backup.admin) return undefined;
+    return { blob: backup.blob, admin: backup.admin, idle: downAt && backup.got ? Math.max(0, downAt - backup.got) : 0 };
+  }
+  function leaveToJoin(msg) {
+    S = null; me = null; hello = null; lastSeq = null;
+    F.store.del('sb.seat'); sess = null;
+    $('#play').classList.remove('on'); $('#join').classList.add('on');
+    err(msg || '');
+  }
+  var waitTimer = null;
+  function onMessage(m) {
+    if (m.t === 'created') {
+      backup = { code: m.code, admin: m.token, blob: null, got: 0 };
+      F.store.set('sb.backup', backup);
+    } else if (m.t === 'joined') {
+      sess = { code: m.code, token: m.token, name: $('#nm').value.trim().toUpperCase(), at: Date.now() };
+      F.store.set('sb.seat', sess);
+      hello = { t: 'rejoin', code: m.code, token: m.token };
+      if (backup && backup.code === m.code && backup.admin) hello.backup = { blob: backup.blob, admin: backup.admin, idle: 0 };
+      $('#join').classList.remove('on'); $('#play').classList.add('on');
+    } else if (m.t === 'backup') {
+      if (backup && backup.code === m.code) { backup.blob = m.blob; backup.got = Date.now(); F.store.set('sb.backup', backup); if (hello && hello.backup) hello.backup = backupFor(m.code); }
+    } else if (m.t === 'state') {
+      S = m.s; me = S.me; render();
+    } else if (m.t === 'error') {
+      if (m.code === 'noroom' && m.wait && sess) {
+        // The server has just restarted: give the room a moment to come back.
+        clearTimeout(waitTimer); waitTimer = setTimeout(function () { if (hello) send(hello); }, 2500);
+        return;
+      }
+      if (!S || m.code === 'noroom' || m.code === 'locked') leaveToJoin(m.msg);
+      else F.dialog({ title: 'Hmm', text: m.msg });
+    } else if (m.t === 'left') {
+      if (m.replaced) { leaveToJoin('You opened the game somewhere else.'); if (conn) conn.stop(); conn = null; }
+      else leaveToJoin(m.kicked ? 'You were removed from the room.' : '');
+    }
+  }
+
+  /* ---- drawing ---- */
+  var lastCall = null, lastPhase = null;
+  function standings() {
+    var g = S.game;
+    return '<div class="stand">' + g.order.map(function (id) { return { id: id, w: g.players[id].wins }; }).sort(function (a, b) { return b.w - a.w; }).map(function (x) {
+      var p = F.player(S, x.id); return '<div data-key="st' + x.id + '">' + F.med(p) + '<b>' + esc(p ? p.name : '?') + '</b><span class="w">' + F.plural(x.w, 'round') + '</span></div>';
+    }).join('') + '</div>';
+  }
+  function qrBox() {
+    var url = location.origin + '/?code=' + S.code + '&k=' + S.joinKey;
+    return '<div class="card panel"><h3>INVITE<small>scan to join, no PIN needed</small></h3><div class="qr"><img alt="QR code to join" src="/qr.svg?u=' + encodeURIComponent(url) + '"><div><div class="c">' + esc(S.code) + '</div><div class="note">Or open this site, enter the PIN and type the code.</div></div></div></div>';
+  }
+  function lobby() {
+    var h = '<div class="card panel"><h3>WHO’S PLAYING<small>' + S.players.length + ' of ' + S.maxPlayers + '</small></h3><div class="plist">' +
+      S.players.map(function (p) { return '<span class="' + (p.on ? '' : 'off') + '" data-key="p' + p.id + '">' + F.med(p) + esc(p.name) + '</span>'; }).join('') + '</div>';
+    if (S.players.length < 2) h += '<p class="note">Waiting for your partner to join.</p>';
+    h += '</div>';
+    if (me.admin || full) h += qrBox();
+    var st = S.settings;
+    if (me.isCaptain) {
+      h += '<div class="card panel"><h3>HOW HOT?</h3><div class="chips">' + [1, 2, 3, 4].map(function (n) { return '<button class="chip' + (st.heat === n ? ' on' : '') + '" data-set="heat" data-v="' + n + '">' + B.HEATS[n].emoji + ' ' + B.HEATS[n].name + '</button>'; }).join('') + '</div><p class="note">' + esc(B.HEATS[st.heat].about) + ' The night starts mild and works up to this.</p></div>';
+      var lens = [[['line'], 'One round'], [['line', 'corners', 'x'], 'Three rounds'], [['line', 'corners', 'heart', 'x', 'two'], 'Five rounds']];
+      h += '<div class="card panel"><h3>HOW LONG?</h3><div class="chips">' + lens.map(function (l, i) { return '<button class="chip' + (st.rounds.join() === l[0].join() ? ' on' : '') + '" data-set="rounds" data-v="' + i + '">' + l[1] + '</button>'; }).join('') + '</div>';
+      h += '<h3 style="margin-top:18px">NEXT SQUARE</h3><div class="chips"><button class="chip' + (st.next === 'tap' ? ' on' : '') + '" data-set="next" data-v="tap">When we tap Next</button><button class="chip' + (st.next === 'auto' ? ' on' : '') + '" data-set="next" data-v="auto">Automatically</button></div></div>';
+      h += '<button class="btn wide" data-h="start"' + (S.players.length < S.minPlayers ? ' disabled' : '') + '>Start the night</button>';
+    } else h += '<div class="card panel"><p class="note">' + esc(S.captain ? F.names(S, [S.captain]) : 'The big screen') + ' starts the night.</p></div>';
+    h += '<p class="note">How it works: a square is called. If it’s on your card, own up (“I have…”) or do it together to daub it with a kiss. Never done it? Take a dare instead. Line up the pattern to win a prize. Pass on anything, any time.</p>';
+    return h;
+  }
+  function myCard(way) {
+    var g = S.game, mine = g.players[me.id];
+    if (!mine || !mine.card.length) return '';
+    var away = mine.away;
+    return '<div class="capbar"><span>YOUR CARD</span><span class="away' + (away === 1 ? ' one' : '') + '">' + (away === 0 ? 'BINGO!' : away === 1 ? 'ONE AWAY' : away != null ? away + ' AWAY' : '') + '</span></div>' + F.card(g, me.id, { way: way, cls: way ? 'won' : '' });
+  }
+  function patLine(g) {
+    var pat = B.patternById(g.pattern);
+    return '<div class="note" style="text-align:center">Round ' + (g.ri + 1) + ' of ' + g.rounds.length + ': <b>' + esc(pat.name) + '</b></div>';
+  }
+  function render() {
+    var g = S.game, h = '';
+    var p = F.player(S, me.id) || me;
+    $('#statusIn').innerHTML = F.med(p) + '<div class="mid"><b>' + esc(me.name) + '</b><small>ROOM ' + esc(S.code) + (g ? ' · ROUND ' + (g.ri + 1) + ' OF ' + g.rounds.length : '') + '</small></div>' + (g && g.band ? F.heatChip(g.band.hi) : '');
+    if (!g) h = lobby();
+    else if (g.phase === 'intro') {
+      var pat = B.patternById(g.pattern);
+      h = '<div class="panel intro" data-key="intro' + g.ri + '"><div class="kicker">ROUND ' + (g.ri + 1) + ' OF ' + g.rounds.length + '</div><div class="big" style="margin-top:12px">' + esc(pat.name) + '</div>' + F.patternPic(pat) + '<p class="note">' + esc(pat.about) + '</p><p>' + F.band(g.band) + '</p></div>';
+      if (me.isCaptain) h += '<button class="btn wide next" data-h="skip">Call the first square</button>';
+      h += myCard();
+    } else if (g.phase === 'call') {
+      h = patLine(g) + F.moment(S, me.id);
+      if (g.call && g.call.done) h += '<button class="btn gold next" data-h="next">Next square</button>';
+      h += myCard();
+    } else if (g.phase === 'bingo') {
+      var won = g.bingo.winners.indexOf(me.id) >= 0;
+      h = '<div class="panel intro"><div class="big">BINGO!</div><p class="note">' + esc(F.names(S, g.bingo.winners)) + (g.bingo.winners.length > 1 ? ' both' : '') + ' got the ' + esc(B.patternById(g.pattern).name) + '.</p></div>' + F.prizeView(S, me.id) + myCard(won ? g.bingo.ways[me.id] : null);
+    } else if (g.phase === 'roundOver') {
+      var r = g.round;
+      h = '<div class="panel intro"><div class="kicker">ROUND ' + (r.ri + 1) + ' DONE</div><div class="big" style="margin-top:10px">' + (r.winners.length ? esc(F.names(S, r.winners)) : 'Nobody') + '</div><p class="note">' + (r.winners.length ? 'took it after ' + r.calls + ' squares.' : 'Out of squares this time.') + '</p></div><div class="card panel" style="margin-top:12px"><h3>STANDINGS</h3>' + standings() + '</div>';
+      if (me.isCaptain) h += '<button class="btn wide next" data-h="skip">' + (g.ri + 1 >= g.rounds.length ? 'See how it ended' : 'Next round') + '</button>';
+    } else if (g.phase === 'gameOver') {
+      h = '<div class="panel intro"><div class="kicker">THAT’S THE NIGHT</div><div class="big" style="margin-top:10px">' + (g.champions.length ? esc(F.names(S, g.champions)) : 'Everyone wins') + '</div><p class="note">' + (g.champions.length ? (g.champions.length > 1 ? 'share the crown.' : 'takes the crown.') : 'No rounds claimed, but who’s counting.') + '</p></div>';
+      h += '<div class="card panel" style="margin-top:12px"><h3>STANDINGS</h3>' + standings() + (g.awards.length ? '<h3 style="margin-top:16px">AWARDS</h3>' + g.awards.map(function (a) { var ap = F.player(S, a.id); return '<div class="award">' + F.med(ap) + '<div><b>' + esc(a.title) + '</b><small>' + esc(ap ? ap.name : '?') + ' · ' + esc(a.blurb) + '</small></div></div>'; }).join('') : '') + '</div>';
+      if (me.isCaptain) h += '<div class="foot"><button class="btn" data-h="again">Play again</button><button class="btn ghost" data-h="lobby">Back to the lobby</button></div>';
+    }
+    if (g && g.phase !== 'gameOver') h += '<div class="foot">' + (g.cap > 1 ? '<button class="btn ice sm" id="coolBtn">🧊 Cool it down</button>' : '') + (me.isCaptain ? '<button class="btn ghost sm" id="endBtn">End the night</button>' : '') + '</div>';
+    h += '<div class="foot"><button class="btn ghost sm" id="leaveBtn">Leave</button></div>';
+    F.morph($('#main'), h);
+    effects();
+  }
+  function effects() {
+    var g = S.game;
+    if (lastSeq != null) S.fx.forEach(function (e) {
+      if (e.seq <= lastSeq) return;
+      if (e.type === 'call') F.sfx.call();
+      else if (e.type === 'have' || e.type === 'done') F.sfx.kiss();
+      else if (e.type === 'bottle') F.sfx.spin();
+      else if (e.type === 'bingo') { F.sfx.bingo(); F.floatText('BINGO!'); if (navigator.vibrate) navigator.vibrate([80, 60, 160]); }
+      else if (e.type === 'cooled') { F.sfx.cool(); F.floatText('🧊 Cooler now'); }
+      else if (e.type === 'round') F.sfx.round();
+      else if (e.type === 'gameOver') F.sfx.champion();
+      else if (e.type === 'joined') F.sfx.join();
+    });
+    lastSeq = S.fx.length ? S.fx[S.fx.length - 1].seq : 0;
+    // A square on my card: buzz the phone so I look.
+    if (g && g.call && g.call.n !== lastCall) {
+      lastCall = g.call.n;
+      var mineNow = g.call.tasks.some(function (t) { return t.pids.indexOf(me.id) >= 0 || t.with === me.id; });
+      if (mineNow && navigator.vibrate) navigator.vibrate(120);
+    }
+    lastPhase = g ? g.phase : 'lobby';
+  }
+
+  F.wire($('#main'), send);
+  $('#main').addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (b && !b.disabled) {
+      if (b.hasAttribute('data-h')) { send({ t: 'h', a: b.getAttribute('data-h') }); F.sfx.tap(); }
+      else if (b.hasAttribute('data-set')) {
+        var k = b.getAttribute('data-set'), v = b.getAttribute('data-v'), set = {};
+        if (k === 'heat') set.heat = Number(v);
+        else if (k === 'rounds') set.rounds = [['line'], ['line', 'corners', 'x'], ['line', 'corners', 'heart', 'x', 'two']][Number(v)];
+        else set.next = v;
+        send({ t: 'h', a: 'settings', settings: set });
+      } else if (b.id === 'coolBtn') {
+        F.confirm('Cool it down?', 'Turns the heat down one level for the rest of the night. Squares above it are daubed with ice so nobody loses out. Nobody is told who asked.', 'Cool it down').then(function (ok) { if (ok) send({ t: 'cool' }); });
+      } else if (b.id === 'endBtn') {
+        F.confirm('End the night?', 'Skips to the final standings.', 'End it', true).then(function (ok) { if (ok) send({ t: 'h', a: 'endGame' }); });
+      } else if (b.id === 'leaveBtn') {
+        F.confirm('Leave the game?', 'You can come back with the same name.', 'Leave', true).then(function (ok) { if (ok) { send({ t: 'leave' }); leaveToJoin(''); } });
+      }
+      return;
+    }
+    var sq = e.target.closest('.sq');
+    if (sq && S && S.game) {
+      var s = Number(String(sq.getAttribute('data-key')).slice(1)), mine = S.game.players[me.id];
+      var q = mine && S.game.squares[mine.card[s]];
+      if (q) F.dialog({ title: q.card, text: q.kind === 'c' ? 'A confession. If it’s called, say “' + q.say + '” to daub it.' : q.todo + (q.secs ? ' (' + q.secs + ' seconds)' : '') });
+    }
+  });
+
+  F.stayAwake();
+  if (sess && sess.code && sess.token && (!qCode || qCode === sess.code)) start({ t: 'rejoin', code: sess.code, token: sess.token, backup: backupFor(sess.code) });
+})();
+</script>
+</body>
+</html>

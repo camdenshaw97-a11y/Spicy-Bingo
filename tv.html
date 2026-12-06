@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1a0714">
+<meta name="robots" content="noindex, nofollow">
+<title>Spicy Bingo · Big screen</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<style>
+html { font-size: clamp(12px, 1.05vw, 22px); }
+body { min-height: 100vh; overflow-x: hidden; }
+#app { position: relative; z-index: 1; padding: 1.4rem 2rem 6rem; box-sizing: border-box; min-height: 100vh; }
+.top { display: flex; align-items: center; gap: 1.2rem; margin-bottom: 1.2rem; }
+.top .logo { font-size: 2rem; }
+.top .sp { flex: 1; }
+.top .rnd { font: 900 .9rem/1.3 var(--text); letter-spacing: .2em; color: var(--ink3); text-align: right; }
+.top .code { font: 900 italic 2rem/1 var(--display); color: #fff; letter-spacing: .15em; }
+.grid2 { display: grid; grid-template-columns: 1.1fr 1fr; gap: 2rem; align-items: start; }
+.box { padding: 1.4rem 1.6rem; margin-bottom: 1.2rem; }
+.box h3 { font: 900 .8rem/1 var(--text); letter-spacing: .3em; color: var(--accent2); margin: 0 0 1rem; display: flex; justify-content: space-between; }
+.box h3 small { letter-spacing: 0; color: var(--muted); }
+.hero { text-align: center; padding: 2.4rem 2rem; }
+.hero .logo { justify-content: center; flex-direction: column; font-size: 4.2rem; gap: 1.2rem; }
+.hero .logo .mk { width: 8rem; height: 8rem; }
+.join { display: flex; gap: 2rem; align-items: center; justify-content: center; margin-top: 2rem; }
+.join img { width: 15rem; height: 15rem; background: #fff; border-radius: 1rem; padding: .6rem; }
+.join .c { margin-bottom: 1.2rem; font: 900 italic 5rem/1 var(--display); letter-spacing: .15em; color: #fff; text-shadow: var(--neon); }
+.join .u { font: 700 1.1rem/1.5 var(--text); color: var(--ink3); text-align: left; }
+.plist { display: flex; flex-wrap: wrap; gap: .7rem; }
+.plist span { display: inline-flex; align-items: center; gap: .6rem; padding: .35rem 1rem .35rem .35rem; background: var(--pit); border-radius: 999px; font: 800 1.1rem/1 var(--text); }
+.plist span .med { font-size: .9rem; }
+.plist span.off { opacity: .5; }
+.plist .tag { font: 900 .6rem/1 var(--text); letter-spacing: .15em; background: var(--edge2); padding: .3rem .5rem; border-radius: 999px; }
+.plist .x { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 1rem; }
+.chips { display: flex; flex-wrap: wrap; gap: .6rem; }
+.note { font: 400 1rem/1.5 var(--text); color: var(--ink3); margin: .8rem 0 0; }
+.start { width: 100%; font-size: 1.4rem; padding: 1.2rem; }
+.called { font-size: 1.5rem; }
+.called .txt { font-size: 2.6em; }
+.task { font-size: 1.15rem; }
+.task .say { font-size: 1.5em; }
+.cards { display: grid; grid-template-columns: repeat(var(--cols, 2), 1fr); gap: 1.4rem; }
+.pc .cap { display: flex; align-items: center; gap: .6rem; font: 900 1rem/1 var(--text); margin-bottom: .6rem; }
+.pc .cap .med { font-size: .7rem; }
+.pc .cap b { flex: 1; }
+.pc .cap .away { font-size: .75rem; letter-spacing: .2em; color: var(--accent2); }
+.pc .cap .away.one { color: var(--gold); animation: pulse .8s infinite; }
+.pc .cap .w { font-size: .75rem; letter-spacing: .15em; color: var(--gold); }
+.big { font: 900 italic 4rem/1.05 var(--display); color: #fff; text-shadow: var(--neon); margin: .4rem 0; }
+.center { text-align: center; }
+.intro .pat { font-size: 2.2rem; margin: 1rem 0; }
+.clockbar { height: .4rem; border-radius: 999px; background: var(--pit); overflow: hidden; margin-top: 1rem; }
+.clockbar i { display: block; height: 100%; background: var(--red-bg); transform-origin: left; }
+.stand > div { display: flex; align-items: center; gap: .8rem; padding: .6rem .2rem; box-shadow: inset 0 -1px 0 #ffffff12; font: 800 1.2rem/1 var(--text); }
+.stand > div b { flex: 1; }
+.stand .w { color: var(--gold); }
+.award { display: flex; gap: .8rem; align-items: center; padding: .6rem 0; font-size: 1.1rem; }
+.award b { display: block; font: 900 .8rem/1 var(--text); letter-spacing: .2em; color: var(--gold); }
+.award small { color: var(--ink3); }
+.bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; gap: .7rem; align-items: center; padding: .9rem 2rem; background: linear-gradient(transparent, var(--bg3) 40%); }
+.bar .sp { flex: 1; }
+.bar .btn { font-size: .85rem; }
+.log { font: 700 .95rem/1.5 var(--text); color: var(--muted); }
+#offline { position: fixed; left: 50%; top: 1rem; transform: translateX(-50%); z-index: 60; background: var(--red-bg); color: #fff; font: 900 .8rem/1 var(--text); letter-spacing: .2em; padding: .7rem 1.2rem; border-radius: 999px; display: none; }
+#offline.on { display: block; }
+.faces { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
+.faces button { border: 0; background: var(--pit); border-radius: 10px; padding: 6px 0; font-size: 22px; cursor: pointer; box-shadow: inset 0 0 0 1.5px var(--edge); }
+.faces button.on { box-shadow: inset 0 0 0 3px var(--accent); }
+</style>
+</head>
+<body>
+<div id="offline">RECONNECTING…</div>
+<div id="app"></div>
+<div class="bar" id="bar"></div>
+<script src="/spicy.js"></script>
+<script src="/common.js"></script>
+<script>
+(function () {
+  'use strict';
+  var F = window.Game, B = window.Spicy, $ = F.$, esc = F.esc;
+  var room = F.store.get('sb.tv', null);        // { code, token }
+  var backup = F.store.get('sb.tvbackup', null); // { code, blob, got }
+  var S = null, conn = null, hello = null, lastSeq = null, admin = false, downAt = 0, triedRestore = false, lastCall = null;
+  var muted = F.store.get('sb.muted', false);
+  F.sfx.mute(muted);
+  F.pressFx(); F.stayAwake();
+
+  function send(m) { return conn && conn.send(m); }
+  function start(h) {
+    hello = h; lastSeq = null;
+    if (!conn) conn = F.connect({ hello: function () { return hello; }, onMessage: onMessage, onStatus: function (ok) { $('#offline').classList.toggle('on', !ok && !!S); if (!ok) downAt = Date.now(); } });
+    else conn.send(h);
+  }
+  function fresh() { room = null; F.store.del('sb.tv'); start({ t: 'create', settings: F.store.get('sb.settings', null) }); }
+  var waitTimer = null;
+  function onMessage(m) {
+    if (m.t === 'created') {
+      room = { code: m.code, token: m.token }; F.store.set('sb.tv', room);
+      backup = null; F.store.del('sb.tvbackup');
+      hello = { t: 'watch', code: room.code, token: room.token };
+    } else if (m.t === 'watching') { admin = !!m.admin; triedRestore = false; }
+    else if (m.t === 'backup') { backup = { code: m.code, blob: m.blob, got: Date.now() }; F.store.set('sb.tvbackup', backup); }
+    else if (m.t === 'state') { S = m.s; render(); }
+    else if (m.t === 'error' && m.code === 'noroom') {
+      if (room && backup && backup.code === room.code && !triedRestore) {
+        triedRestore = true;
+        send({ t: 'restore', code: room.code, token: room.token, blob: backup.blob, idle: downAt && backup.got ? Math.max(0, downAt - backup.got) : 0 });
+      } else if (m.wait) { clearTimeout(waitTimer); waitTimer = setTimeout(function () { if (hello) send(hello); }, 2500); }
+      else { S = null; fresh(); }
+    }
+  }
+
+  /* ---- drawing ---- */
+  function lobby() {
+    var st = S.settings, url = location.origin + '/?code=' + S.code + '&k=' + S.joinKey;
+    var h = '<div class="grid2"><div class="panel hero"><div class="logo"><span class="mk">' + F.LOGO + '</span><b>Spicy Bingo<small>FOR CONSENTING ADULTS</small></b></div>' +
+      '<div class="join"><img alt="QR code to join" src="/qr.svg?u=' + encodeURIComponent(url) + '"><div><div class="c">' + esc(S.code) + '</div><div class="u">Scan to join on your phone.<br>No phone? Add yourself on this screen.</div></div></div></div><div>';
+    h += '<div class="panel box"><h3>WHO’S PLAYING<small>' + S.players.length + ' of ' + S.maxPlayers + '</small></h3><div class="plist">' + (S.players.length ? S.players.map(function (p) {
+      return '<span class="' + (p.on ? '' : 'off') + '" data-key="p' + p.id + '">' + F.med(p) + esc(p.name) + (p.local ? '<i class="tag">ON SCREEN</i>' : '') + '<button class="x" data-kick="' + p.id + '" title="Remove">✕</button></span>';
+    }).join('') : '<span class="off">Nobody yet</span>') + '</div><div class="chips" style="margin-top:1rem"><button class="chip" id="addLocal">＋ Add a player on this screen</button></div></div>';
+    h += '<div class="panel box"><h3>HOW HOT?</h3><div class="chips">' + [1, 2, 3, 4].map(function (n) { return '<button class="chip' + (st.heat === n ? ' on' : '') + '" data-set="heat" data-v="' + n + '">' + B.HEATS[n].emoji + ' ' + B.HEATS[n].name + '</button>'; }).join('') + '</div><p class="note">' + esc(B.HEATS[st.heat].about) + ' The night starts mild and works up to this.</p>';
+    var lens = [[['line'], 'One round'], [['line', 'corners', 'x'], 'Three rounds'], [['line', 'corners', 'heart', 'x', 'two'], 'Five rounds']];
+    h += '<h3 style="margin-top:1.4rem">HOW LONG?</h3><div class="chips">' + lens.map(function (l, i) { return '<button class="chip' + (st.rounds.join() === l[0].join() ? ' on' : '') + '" data-set="rounds" data-v="' + i + '">' + l[1] + '</button>'; }).join('') + '</div>';
+    h += '<h3 style="margin-top:1.4rem">NEXT SQUARE</h3><div class="chips"><button class="chip' + (st.next === 'tap' ? ' on' : '') + '" data-set="next" data-v="tap">When we tap Next</button><button class="chip' + (st.next === 'auto' ? ' on' : '') + '" data-set="next" data-v="auto">Automatically</button><button class="chip' + (st.voice ? ' on' : '') + '" data-set="voice">🔊 Read squares aloud</button></div></div>';
+    h += '<button class="btn start" data-h="start"' + (S.players.length < S.minPlayers ? ' disabled' : '') + '>' + (S.players.length < S.minPlayers ? 'Waiting for two players' : 'Start the night') + '</button>';
+    h += '<p class="note">A square is called. If it’s on your card, own up (“I have…”) or do it together to daub it with a kiss. Never done it? Take a dare instead. Line up the pattern to win a prize. With three or more, the bottle picks who you do it with. Anyone can pass, any time, and anyone can cool the night down.</p></div></div>';
+    return h;
+  }
+  function cards(way) {
+    var g = S.game, ids = g.order.filter(function (id) { return !g.players[id].left; });
+    var cols = ids.length <= 2 ? ids.length : ids.length <= 4 ? 2 : 3;
+    return '<div class="cards" style="--cols:' + cols + '">' + ids.map(function (id) {
+      var p = F.player(S, id), x = g.players[id], won = way && way[id];
+      return '<div class="pc" data-key="pc' + id + '"><div class="cap">' + F.med(p) + '<b>' + esc(p ? p.name : '?') + '</b><span class="w">' + (x.wins ? '★ ' + x.wins : '') + '</span><span class="away' + (x.away === 1 ? ' one' : '') + '">' + (x.away === 0 ? 'BINGO' : x.away === 1 ? 'ONE AWAY' : x.away != null ? x.away + ' AWAY' : '') + '</span></div>' + F.card(g, id, { way: won || null, cls: won ? 'won' : '' }) + '</div>';
+    }).join('') + '</div>';
+  }
+  function standings() {
+    var g = S.game;
+    return '<div class="stand">' + g.order.map(function (id) { return { id: id, w: g.players[id].wins }; }).sort(function (a, b) { return b.w - a.w; }).map(function (x) {
+      var p = F.player(S, x.id); return '<div data-key="st' + x.id + '">' + F.med(p) + '<b>' + esc(p ? p.name : '?') + '</b><span class="w">' + F.plural(x.w, 'round') + '</span></div>';
+    }).join('') + '</div>';
+  }
+  function clockBar(g) {
+    if (!g.clock) return '';
+    return '<div class="clockbar" data-key="clk' + g.clock.what + (g.call ? g.call.n : '') + g.ri + '" data-live><i style="animation: drain ' + (g.clock.left / 1000) + 's linear forwards"></i></div>';
+  }
+  function render() {
+    var g = S.game, h = '';
+    if (!g) h = lobby();
+    else {
+      var pat = B.patternById(g.pattern);
+      h = '<div class="top"><div class="logo"><span class="mk">' + F.LOGO + '</span><b>Spicy Bingo</b></div><div class="sp"></div>' + F.band(g.band) + '<div class="rnd">ROUND ' + (g.ri + 1) + ' OF ' + g.rounds.length + '<br>' + esc(pat.name).toUpperCase() + '</div><div class="code">' + esc(S.code) + '</div></div><div class="grid2"><div>';
+      if (g.phase === 'intro') h += '<div class="panel box center intro"><div class="kicker">ROUND ' + (g.ri + 1) + '</div><div class="big">' + esc(pat.name) + '</div>' + F.patternPic(pat) + '<p class="note">' + esc(pat.about) + '</p><p>' + F.band(g.band) + '</p>' + clockBar(g) + '</div>';
+      else if (g.phase === 'call') h += F.moment(S, 'screen') + (g.call && g.call.done ? '<div class="center" style="margin-top:1.2rem"><button class="btn gold" data-h="next" style="font-size:1.2rem">Next square ␣</button></div>' + clockBar(g) : '');
+      else if (g.phase === 'bingo') h += '<div class="panel box center"><div class="big">BINGO!</div><p class="note">' + esc(F.names(S, g.bingo.winners)) + ' got the ' + esc(pat.name) + '.</p></div>' + F.prizeView(S, 'screen');
+      else if (g.phase === 'roundOver') h += '<div class="panel box center"><div class="kicker">ROUND ' + (g.round.ri + 1) + ' DONE</div><div class="big">' + (g.round.winners.length ? esc(F.names(S, g.round.winners)) : 'Nobody') + '</div><p class="note">' + (g.round.winners.length ? 'took it after ' + g.round.calls + ' squares.' : 'Out of squares this time.') + '</p>' + clockBar(g) + '</div><div class="panel box"><h3>STANDINGS</h3>' + standings() + '</div>';
+      else if (g.phase === 'gameOver') h += '<div class="panel box center"><div class="kicker">THAT’S THE NIGHT</div><div class="big">' + (g.champions.length ? esc(F.names(S, g.champions)) : 'Everyone wins') + '</div><p class="note">' + (g.champions.length ? (g.champions.length > 1 ? 'share the crown.' : 'takes the crown.') : 'No rounds claimed, but who’s counting.') + '</p></div><div class="panel box"><h3>STANDINGS</h3>' + standings() + (g.awards.length ? '<h3 style="margin-top:1.4rem">AWARDS</h3>' + g.awards.map(function (a) { var ap = F.player(S, a.id); return '<div class="award">' + F.med(ap) + '<div><b>' + esc(a.title) + '</b><small>' + esc(ap ? ap.name : '?') + ' · ' + esc(a.blurb) + '</small></div></div>'; }).join('') : '') + '</div>';
+      h += '</div><div>' + cards(g.phase === 'bingo' ? g.bingo.ways : null) + '</div></div>';
+    }
+    F.morph($('#app'), h);
+    var b = '';
+    if (g) {
+      if (g.phase === 'gameOver') b += '<button class="btn" data-h="again">Play again</button><button class="btn ghost" data-h="lobby">Back to the lobby</button>';
+      else b += '<button class="btn ghost sm" data-h="skip">Skip</button>' + (g.cap > 1 ? '<button class="btn ice sm" id="coolBtn">🧊 Cool it down</button>' : '') + '<button class="btn ghost sm" id="endBtn">End the night</button>';
+    }
+    b += '<span class="sp"></span><button class="btn ghost sm" id="muteBtn">' + (muted ? '🔇 Sound off' : '🔊 Sound on') + '</button><button class="btn ghost sm" id="fsBtn">⛶ Full screen</button>';
+    F.morph($('#bar'), b);
+    effects();
+  }
+  function effects() {
+    var g = S.game;
+    if (lastSeq != null) S.fx.forEach(function (e) {
+      if (e.seq <= lastSeq) return;
+      if (e.type === 'call') F.sfx.call();
+      else if (e.type === 'have' || e.type === 'done') F.sfx.kiss();
+      else if (e.type === 'bottle') F.sfx.spin();
+      else if (e.type === 'bingo') { F.sfx.bingo(); F.floatText('BINGO!'); }
+      else if (e.type === 'cooled') { F.sfx.cool(); F.floatText('🧊 Someone cooled it down'); }
+      else if (e.type === 'round') F.sfx.round();
+      else if (e.type === 'gameOver') F.sfx.champion();
+      else if (e.type === 'joined') F.sfx.join();
+    });
+    lastSeq = S.fx.length ? S.fx[S.fx.length - 1].seq : 0;
+    if (g && g.call && g.call.n !== lastCall) {
+      lastCall = g.call.n;
+      var q = g.squares[g.call.sid];
+      F.voice.set(!!g.voice);
+      if (q && g.voice) F.voice.say(q.kind === 'c' ? q.say + '?' : q.card + '. ' + q.todo);
+    }
+  }
+
+  F.wire($('#app'), send);
+  function pickFace() {
+    var face = B.FACES[0];
+    return F.dialog({ title: 'Add a player on this screen', text: 'For someone without a phone. They answer with this screen’s buttons.', html: '<div class="faces" id="lf">' + B.FACES.map(function (f, i) { return '<button class="' + (i ? '' : 'on') + '" data-f="' + f + '">' + f + '</button>'; }).join('') + '</div><div style="height:14px"></div>', input: { placeholder: 'Name', maxlength: 12 }, buttons: [{ label: 'Add', kind: 'pri', value: true }, { label: 'Cancel', value: false }] })
+      .then(function (r) { return r && r.value && r.text.trim() ? { name: r.text.trim(), face: window.__lf || face } : null; });
+  }
+  document.addEventListener('click', function (e) {
+    var fb = e.target.closest('#lf button');
+    if (fb) { document.querySelectorAll('#lf button').forEach(function (x) { x.classList.toggle('on', x === fb); }); window.__lf = fb.getAttribute('data-f'); return; }
+    var b = e.target.closest('button');
+    if (!b || b.disabled || !S) return;
+    F.sfx.unlock();
+    if (b.hasAttribute('data-h')) send({ t: 'h', a: b.getAttribute('data-h') });
+    else if (b.hasAttribute('data-kick')) F.confirm('Remove this player?', '', 'Remove', true).then(function (ok) { if (ok) send({ t: 'h', a: 'kick', id: b.getAttribute('data-kick') }); });
+    else if (b.hasAttribute('data-set')) {
+      var k = b.getAttribute('data-set'), v = b.getAttribute('data-v'), set = {};
+      if (k === 'heat') set.heat = Number(v);
+      else if (k === 'rounds') set.rounds = [['line'], ['line', 'corners', 'x'], ['line', 'corners', 'heart', 'x', 'two']][Number(v)];
+      else if (k === 'voice') set.voice = !S.settings.voice;
+      else set.next = v;
+      F.store.set('sb.settings', Object.assign({}, S.settings, set));
+      send({ t: 'h', a: 'settings', settings: set });
+    } else if (b.id === 'addLocal') { window.__lf = null; pickFace().then(function (r) { if (r) send({ t: 'h', a: 'addLocal', name: r.name, face: r.face }); }); }
+    else if (b.id === 'coolBtn') F.confirm('Cool it down?', 'Turns the heat down one level for the rest of the night. Squares above it are daubed with ice so nobody loses out.', 'Cool it down').then(function (ok) { if (ok) send({ t: 'cool' }); });
+    else if (b.id === 'endBtn') F.confirm('End the night?', 'Skips to the final standings.', 'End it', true).then(function (ok) { if (ok) send({ t: 'h', a: 'endGame' }); });
+    else if (b.id === 'muteBtn') { muted = !muted; F.store.set('sb.muted', muted); F.sfx.mute(muted); render(); }
+    else if (b.id === 'fsBtn') { if (document.fullscreenElement) document.exitFullscreen(); else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen(); }
+  });
+  addEventListener('keydown', function (e) {
+    if (!S || e.target.closest && e.target.closest('input, textarea')) return;
+    if (e.key === ' ') { e.preventDefault(); send({ t: 'h', a: 'next' }); }
+    else if (e.key === 'f' || e.key === 'F') $('#fsBtn').click();
+    else if (e.key === 'm' || e.key === 'M') $('#muteBtn').click();
+  });
+
+  if (room && room.code && room.token) start({ t: 'watch', code: room.code, token: room.token });
+  else fresh();
+})();
+</script>
+</body>
+</html>
