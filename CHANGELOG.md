@@ -2,7 +2,7 @@
 
 Every push gets an entry here, newest first. The version is the one shown small on the join screen.
 
-## 1.0.0 · December 6, 2026
+## 1.0.0 · December 6, 2026 · commit `d66bda3`
 
 First version.
 - An 18+ bingo night for couples: confessions and things to do together instead of numbers, four
