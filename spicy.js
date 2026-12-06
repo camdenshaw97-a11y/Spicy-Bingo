@@ -63,13 +63,13 @@
     return best;
   }
 
-  // The heat a round is played at. Rounds warm up from mild to the night's top heat: each round
-  // draws from its own band of one or two levels.
-  function band(ri, rounds, top) {
-    var hi = Math.max(1, Math.min(top, Math.round(top * (ri + 1) / rounds)));
-    var lo = rounds === 1 ? Math.max(1, hi - 1) : (ri === 0 ? 1 : Math.max(1, hi - 1));
-    if (ri === 0 && rounds > 1) hi = Math.max(1, Math.min(hi, lo + (top >= 3 ? 1 : 0)));
-    return { lo: lo, hi: hi };
+  // The heat each round is played at. The night warms up and finishes at its top heat; a heat
+  // comes up at most twice, so a night has at most two rounds per heat level (Flirty: two).
+  function maxRounds(top) { return Math.max(1, 2 * top); }
+  function schedule(rounds, top) {
+    var n = Math.max(1, Math.min(rounds, maxRounds(top))), out = [];
+    for (var i = 0; i < n; i++) out.push(Math.max(1, Math.min(top, Math.ceil(top * (i + 1) / n))));
+    return out;
   }
 
   var PALETTE = [
@@ -79,7 +79,7 @@
   var FACES = ['😈', '😇', '🍑', '🍒', '🌶️', '🔥', '💋', '🦊', '🐍', '🦄', '🍓', '🍆', '🌹', '🖤', '⭐', '🐯'];
 
   return {
-    HEATS: HEATS, FREE: FREE, PATTERNS: PATTERNS, patternById: patternById, distance: distance, band: band,
+    HEATS: HEATS, FREE: FREE, PATTERNS: PATTERNS, patternById: patternById, distance: distance, schedule: schedule, maxRounds: maxRounds,
     PALETTE: PALETTE, FACES: FACES
   };
 });

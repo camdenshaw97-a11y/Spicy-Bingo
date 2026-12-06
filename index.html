@@ -18,7 +18,7 @@
 #join .wrap { padding-top: 46px; text-align: center; }
 #join .logo { justify-content: center; flex-direction: column; gap: 14px; margin-bottom: 26px; font-size: 44px; }
 #join .logo .mk { width: 96px; height: 96px; }
-.card { padding: 20px 18px; margin-bottom: 12px; text-align: left; }
+.card { padding: 20px 18px; text-align: left; }
 .card h3 { font: 900 12px/1 var(--text); letter-spacing: .3em; color: var(--accent2); margin: 0 0 12px; display: flex; justify-content: space-between; }
 .card h3 small { letter-spacing: 0; color: var(--muted); font-weight: 700; }
 label.l { display: block; font: 900 11px/1 var(--text); letter-spacing: .3em; color: var(--accent2); margin: 4px 0 10px; }
@@ -29,8 +29,11 @@ input.in:focus { box-shadow: inset 0 0 0 2px var(--accent); }
 .faces button { border: 0; background: var(--pit); border-radius: 12px; padding: 7px 0; font-size: 22px; box-shadow: inset 0 0 0 1.5px var(--edge); cursor: pointer; }
 .faces button.on { box-shadow: inset 0 0 0 3px var(--accent); background: #3a0d26; }
 .faces button.taken { opacity: .3; }
-.age { display: flex; gap: 10px; align-items: flex-start; text-align: left; font: 700 14px/1.4 var(--text); color: var(--ink3); margin: 0 0 16px; cursor: pointer; }
-.age input { width: 22px; height: 22px; accent-color: var(--accent); flex: none; margin: 0; }
+#join .card { margin-bottom: 14px; }
+#join .faces { margin-bottom: 4px; }
+#join .host { box-shadow: inset 0 0 0 2px var(--gold), 0 0 26px rgba(255, 184, 107, .18), 0 12px 40px rgba(0, 0, 0, .4); }
+#join .host .l { color: var(--gold); }
+#join .host .note { margin: 0 0 16px; }
 .wide { width: 100%; font-size: 18px; padding: 17px; }
 #joinErr { color: var(--bad); font-weight: 800; min-height: 20px; margin: 12px 0 0; }
 .or { font: 900 11px/1 var(--text); letter-spacing: .3em; color: var(--muted); margin: 18px 0; }
@@ -44,6 +47,8 @@ input.in:focus { box-shadow: inset 0 0 0 2px var(--accent); }
 #status .mid b { display: block; font: 900 15px/1 var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #status .mid small { display: block; font: 900 10px/1 var(--text); letter-spacing: .2em; color: var(--accent2); margin-top: 5px; }
 #status .heat { font-size: 10px; }
+#status .heart { color: var(--accent); font-size: 13px; margin: 0 -4px; }
+#status .mid b .w { color: var(--accent2); }
 .big { font: 900 italic 34px/1.1 var(--display); color: #fff; margin: 0 0 8px; text-shadow: var(--neon); }
 .note { font: 400 15px/1.45 var(--text); color: var(--ink3); margin: 10px 0 0; }
 .plist { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -54,13 +59,29 @@ input.in:focus { box-shadow: inset 0 0 0 2px var(--accent); }
 .qr { display: flex; gap: 14px; align-items: center; }
 .qr img { width: 120px; height: 120px; background: #fff; border-radius: 10px; padding: 6px; flex: none; }
 .qr .c { font: 900 italic 34px/1 var(--display); letter-spacing: .15em; color: #fff; }
-.next { width: 100%; margin: 14px 0 4px; font-size: 17px; padding: 17px; }
-.capbar { font: 900 11px/1 var(--text); letter-spacing: .25em; color: var(--muted); display: flex; justify-content: space-between; margin: 20px 4px 8px; }
+.next { width: 100%; font-size: 17px; padding: 17px; }
+/* Every panel on the play screen sits 14px from the next. */
+#main > * + * { margin-top: 14px; }
+#main > .capbar { margin: 22px 4px 8px; }
+#main > .capbar + * { margin-top: 0; }
+#main > .foot { margin-top: 20px; }
+#main > .foot + .foot { margin-top: 10px; }
+#main > .tasks, #main > .nobody { margin-top: 12px; }
+.capbar { font: 900 11px/1 var(--text); letter-spacing: .25em; color: var(--muted); display: flex; justify-content: space-between; }
+.mates { display: flex; flex-wrap: wrap; gap: 8px; }
+.mates .chip { display: inline-flex; align-items: center; gap: 8px; padding: 5px 14px 5px 5px; font-size: 14px; font-weight: 800; }
+.mates .chip .med { font-size: 11px; }
+.mates .chip.any { padding: 9px 14px; }
+.pairs { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.pairs > div { display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 6px; background: var(--pit); border-radius: 999px; font: 800 14px/1 var(--text); }
+.pairs > div .med { font-size: 11px; }
+.pairs .heart { color: var(--accent); }
+.pairs .me { box-shadow: inset 0 0 0 2px var(--accent); }
 .capbar .away { color: var(--accent2); }
 .capbar .away.one { color: var(--gold); animation: pulse .8s infinite; }
 .intro { text-align: center; padding: 26px 18px; }
 .intro .pat { font-size: 16px; margin: 14px 0; }
-.foot { display: flex; gap: 8px; margin-top: 18px; }
+.foot { display: flex; gap: 8px; }
 .foot .btn { flex: 1; }
 .stand > div { display: flex; align-items: center; gap: 10px; padding: 9px 4px; box-shadow: inset 0 -1px 0 #ffffff12; font: 800 16px/1 var(--text); }
 .stand > div b { flex: 1; }
@@ -82,13 +103,18 @@ input.in:focus { box-shadow: inset 0 0 0 2px var(--accent); }
     <input class="in" id="nm" maxlength="12" autocomplete="off" autocapitalize="characters" placeholder="Name">
     <label class="l">PICK A FACE</label>
     <div class="faces" id="faces"></div>
-    <label class="age"><input type="checkbox" id="adult"> <span>I’m 18 or older, and I’m here by choice. I can pass on anything, any time.</span></label>
-    <label class="l" for="code">ROOM CODE</label>
-    <input class="in" id="code" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="ABCD">
-    <button class="btn wide" id="joinBtn">Join</button>
-    <div id="newBox"><div class="or">OR</div><button class="btn gold wide" id="newBtn">Start a game on this phone</button></div>
-    <div id="joinErr" role="alert"></div>
   </div>
+  <div class="card panel" id="joinBox">
+    <label class="l" for="code">JOIN A GAME</label>
+    <input class="in" id="code" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="ABCD" aria-label="Room code">
+    <button class="btn wide" id="joinBtn">Join</button>
+  </div>
+  <div class="card panel host" id="newBox">
+    <label class="l">NO TV? NO PROBLEM</label>
+    <p class="note">Start the night here and run it from this phone. Everyone else scans your QR code or types the room code. A big screen is optional.</p>
+    <button class="btn gold wide" id="newBtn">Start a game on this phone</button>
+  </div>
+  <div id="joinErr" role="alert"></div>
   <div class="ver" id="ver"></div>
 </div></section>
 
@@ -116,8 +142,9 @@ input.in:focus { box-shadow: inset 0 0 0 2px var(--accent); }
   $('#ver').textContent = 'VERSION ' + F.VERSION;
   $('#nm').value = (sess && sess.name) || F.store.get('sb.name', '');
   $('#code').value = qCode || (sess && sess.code) || '';
-  $('#adult').checked = !!F.store.get('sb.adult', false);
-  if (!full) $('#newBox').style.display = 'none';
+  if (!full || qCode) $('#newBox').style.display = 'none';
+  // Starting a night is the usual thing to do on a phone with the PIN; joining by QR fills the code in.
+  if (full && !qCode) $('#join .wrap').insertBefore($('#newBox'), $('#joinBox'));
   if (access.indexOf('room:') === 0 && !qCode) $('#code').value = access.slice(5);
   function drawFaces() {
     $('#faces').innerHTML = B.FACES.map(function (f) { return '<button class="' + (f === face ? 'on' : '') + '" data-f="' + f + '">' + f + '</button>'; }).join('');
@@ -135,8 +162,7 @@ input.in:focus { box-shadow: inset 0 0 0 2px var(--accent); }
   function ready() {
     var nm = $('#nm').value.trim();
     if (!nm) { err('Enter your name.'); return null; }
-    if (!$('#adult').checked) { err('Tick the box to say you’re 18+ and here by choice.'); return null; }
-    F.store.set('sb.adult', true); F.store.set('sb.name', nm);
+    F.store.set('sb.name', nm);
     F.sfx.unlock();
     return nm;
   }
@@ -212,20 +238,48 @@ input.in:focus { box-shadow: inset 0 0 0 2px var(--accent); }
     return '<div class="card panel"><h3>INVITE<small>scan to join, no PIN needed</small></h3><div class="qr"><img alt="QR code to join" src="/qr.svg?u=' + encodeURIComponent(url) + '"><div><div class="c">' + esc(S.code) + '</div><div class="note">Or open this site, enter the PIN and type the code.</div></div></div></div>';
   }
   function lobby() {
+    var others = S.players.filter(function (p) { return p.id !== me.id; });
+    var mine = S.partners && S.partners[me.id];
     var h = '<div class="card panel"><h3>WHO’S PLAYING<small>' + S.players.length + ' of ' + S.maxPlayers + '</small></h3><div class="plist">' +
       S.players.map(function (p) { return '<span class="' + (p.on ? '' : 'off') + '" data-key="p' + p.id + '">' + F.med(p) + esc(p.name) + '</span>'; }).join('') + '</div>';
     if (S.players.length < 2) h += '<p class="note">Waiting for your partner to join.</p>';
     h += '</div>';
+    // Partners: automatic for two; otherwise tap someone, or leave it to chance.
+    if (others.length === 1) {
+      h += '<div class="card panel"><h3>YOUR PARTNER</h3><div class="pairs"><div class="me">' + F.med(F.player(S, me.id)) + esc(me.name) + '<span class="heart">♥</span>' + F.med(others[0]) + esc(others[0].name) + '</div></div><p class="note">Just the two of you, so you’re partners. Anything you do, you do together.</p></div>';
+    } else if (others.length > 1) {
+      h += '<div class="card panel"><h3>YOUR PARTNER<small>' + (mine ? 'tap again to undo' : 'pick one, or leave it to chance') + '</small></h3><div class="mates">' + others.map(function (p) {
+        var taken = S.partners[p.id] && S.partners[p.id] !== me.id;
+        return '<button class="chip' + (mine === p.id ? ' on' : '') + '" data-mate="' + p.id + '" data-key="m' + p.id + '">' + F.med(p) + esc(p.name) + (taken ? ' <small>♥ ' + esc(F.names(S, [S.partners[p.id]])) + '</small>' : '') + '</button>';
+      }).join('') + '</div>' + pairsList() + '<p class="note">Things to do, you do with your partner. Anyone without one is paired at random when the night starts' + (S.players.length % 2 ? ', and the odd one out makes a three: the bottle picks which of the other two you’re with' : '') + '.</p>' +
+        (me.isCaptain ? '<div class="chips" style="margin-top:14px"><button class="chip" data-h="shufflePartners">🔀 Shuffle everyone</button>' + (Object.keys(S.partners).length ? '<button class="chip" data-h="clearPartners">Clear all</button>' : '') + '</div>' : '') + '</div>';
+    }
     if (me.admin || full) h += qrBox();
     var st = S.settings;
     if (me.isCaptain) {
       h += '<div class="card panel"><h3>HOW HOT?</h3><div class="chips">' + [1, 2, 3, 4].map(function (n) { return '<button class="chip' + (st.heat === n ? ' on' : '') + '" data-set="heat" data-v="' + n + '">' + B.HEATS[n].emoji + ' ' + B.HEATS[n].name + '</button>'; }).join('') + '</div><p class="note">' + esc(B.HEATS[st.heat].about) + ' The night starts mild and works up to this.</p></div>';
-      var lens = [[['line'], 'One round'], [['line', 'corners', 'x'], 'Three rounds'], [['line', 'corners', 'heart', 'x', 'two'], 'Five rounds']];
-      h += '<div class="card panel"><h3>HOW LONG?</h3><div class="chips">' + lens.map(function (l, i) { return '<button class="chip' + (st.rounds.join() === l[0].join() ? ' on' : '') + '" data-set="rounds" data-v="' + i + '">' + l[1] + '</button>'; }).join('') + '</div>';
-      h += '<h3 style="margin-top:18px">NEXT SQUARE</h3><div class="chips"><button class="chip' + (st.next === 'tap' ? ' on' : '') + '" data-set="next" data-v="tap">When we tap Next</button><button class="chip' + (st.next === 'auto' ? ' on' : '') + '" data-set="next" data-v="auto">Automatically</button></div></div>';
-      h += '<button class="btn wide" data-h="start"' + (S.players.length < S.minPlayers ? ' disabled' : '') + '>Start the night</button>';
-    } else h += '<div class="card panel"><p class="note">' + esc(S.captain ? F.names(S, [S.captain]) : 'The big screen') + ' starts the night.</p></div>';
-    h += '<p class="note">How it works: a square is called. If it’s on your card, own up (“I have…”) or do it together to daub it with a kiss. Never done it? Take a dare instead. Line up the pattern to win a prize. Pass on anything, any time.</p>';
+      h += '<div class="card panel"><h3>HOW LONG?</h3>' + lengthChips(st) + '<h3 style="margin-top:20px">NEXT SQUARE</h3><div class="chips"><button class="chip' + (st.next === 'tap' ? ' on' : '') + '" data-set="next" data-v="tap">When we tap Next</button><button class="chip' + (st.next === 'auto' ? ' on' : '') + '" data-set="next" data-v="auto">Automatically</button></div></div>';
+      h += '<button class="btn wide" data-h="start"' + (S.players.length < S.minPlayers ? ' disabled' : '') + '>' + (S.players.length < S.minPlayers ? 'Waiting for a second player' : 'Start the night') + '</button>';
+    } else h += '<div class="card panel"><p class="note" style="margin:0">' + esc(S.captain ? F.names(S, [S.captain]) : 'The big screen') + ' starts the night.</p></div>';
+    h += '<p class="note">How it works: everyone gets their own card. A square is called. If it’s on your card, own up (“I have…”) or do it with your partner to daub it with a kiss. Never done it? Take a dare instead. Line up the pattern to win a prize. Pass on anything, any time.</p>';
+    return h;
+  }
+  function pairsList() {
+    var done = {}, rows = [];
+    S.players.forEach(function (p) {
+      var m = S.partners[p.id];
+      if (!m || done[p.id]) return;
+      done[p.id] = done[m] = 1;
+      rows.push('<div class="' + (p.id === me.id || m === me.id ? 'me' : '') + '" data-key="pr' + p.id + '">' + F.med(p) + esc(p.name) + '<span class="heart">♥</span>' + F.med(F.player(S, m)) + esc(F.names(S, [m])) + '</div>');
+    });
+    return rows.length ? '<div class="pairs">' + rows.join('') + '</div>' : '';
+  }
+  var LENS = [[['line'], 'One round'], [['line', 'corners', 'x'], 'Three rounds'], [['line', 'corners', 'heart', 'x', 'two'], 'Five rounds']];
+  function lengthChips(st) {
+    var max = S.maxRoundsFor[st.heat];
+    var h = '<div class="chips">' + LENS.map(function (l, i) { return '<button class="chip' + (st.rounds.join() === l[0].join() ? ' on' : '') + '" data-set="rounds" data-v="' + i + '">' + l[1] + '</button>'; }).join('') + '</div>';
+    var n = Math.min(st.rounds.length, max), heats = B.schedule(n, st.heat);
+    h += '<p class="note">' + (st.rounds.length > max ? 'A ' + B.HEATS[st.heat].name + ' night has squares for ' + max + ' rounds, so it’s ' + max + '. ' : '') + 'Every round gets fresh cards: ' + heats.map(function (x) { return B.HEATS[x].emoji; }).join(' → ') + '</p>';
     return h;
   }
   function myCard(way) {
@@ -241,11 +295,12 @@ input.in:focus { box-shadow: inset 0 0 0 2px var(--accent); }
   function render() {
     var g = S.game, h = '';
     var p = F.player(S, me.id) || me;
-    $('#statusIn').innerHTML = F.med(p) + '<div class="mid"><b>' + esc(me.name) + '</b><small>ROOM ' + esc(S.code) + (g ? ' · ROUND ' + (g.ri + 1) + ' OF ' + g.rounds.length : '') + '</small></div>' + (g && g.band ? F.heatChip(g.band.hi) : '');
+    var mates = g ? (g.players[me.id] ? g.players[me.id].mates : []) : (S.partners && S.partners[me.id] ? [S.partners[me.id]] : []);
+    $('#statusIn').innerHTML = F.med(p) + '<div class="mid"><b>' + esc(me.name) + (mates.length ? ' <span class="w">♥ ' + esc(F.names(S, mates)) + '</span>' : '') + '</b><small>' + (g ? 'ROUND ' + (g.ri + 1) + ' OF ' + g.rounds.length + ' · ' : '') + 'ROOM ' + esc(S.code) + '</small></div>' + (g && g.band ? F.heatChip(g.band.hi) : '');
     if (!g) h = lobby();
     else if (g.phase === 'intro') {
       var pat = B.patternById(g.pattern);
-      h = '<div class="panel intro" data-key="intro' + g.ri + '"><div class="kicker">ROUND ' + (g.ri + 1) + ' OF ' + g.rounds.length + '</div><div class="big" style="margin-top:12px">' + esc(pat.name) + '</div>' + F.patternPic(pat) + '<p class="note">' + esc(pat.about) + '</p><p>' + F.band(g.band) + '</p></div>';
+      h = '<div class="panel intro" data-key="intro' + g.ri + '"><div class="kicker">ROUND ' + (g.ri + 1) + ' OF ' + g.rounds.length + '</div><div class="big" style="margin-top:12px">' + esc(pat.name) + '</div>' + F.patternPic(pat) + '<p class="note">' + esc(pat.about) + ' Fresh cards, all ' + esc(B.HEATS[g.band.hi].name) + '.</p><p>' + F.band(g.band) + '</p>' + F.clockBar(g, 'First square coming up') + '</div>';
       if (me.isCaptain) h += '<button class="btn wide next" data-h="skip">Call the first square</button>';
       h += myCard();
     } else if (g.phase === 'call') {
@@ -257,11 +312,11 @@ input.in:focus { box-shadow: inset 0 0 0 2px var(--accent); }
       h = '<div class="panel intro"><div class="big">BINGO!</div><p class="note">' + esc(F.names(S, g.bingo.winners)) + (g.bingo.winners.length > 1 ? ' both' : '') + ' got the ' + esc(B.patternById(g.pattern).name) + '.</p></div>' + F.prizeView(S, me.id) + myCard(won ? g.bingo.ways[me.id] : null);
     } else if (g.phase === 'roundOver') {
       var r = g.round;
-      h = '<div class="panel intro"><div class="kicker">ROUND ' + (r.ri + 1) + ' DONE</div><div class="big" style="margin-top:10px">' + (r.winners.length ? esc(F.names(S, r.winners)) : 'Nobody') + '</div><p class="note">' + (r.winners.length ? 'took it after ' + r.calls + ' squares.' : 'Out of squares this time.') + '</p></div><div class="card panel" style="margin-top:12px"><h3>STANDINGS</h3>' + standings() + '</div>';
+      h = '<div class="panel intro"><div class="kicker">ROUND ' + (r.ri + 1) + ' DONE</div><div class="big" style="margin-top:10px">' + (r.winners.length ? esc(F.names(S, r.winners)) : 'Nobody') + '</div><p class="note">' + (r.winners.length ? 'took it after ' + r.calls + ' squares.' : 'Out of squares this time.') + '</p>' + F.clockBar(g, g.ri + 1 >= g.rounds.length ? 'Final standings coming up' : 'Next round coming up') + '</div><div class="card panel"><h3>STANDINGS</h3>' + standings() + '</div>';
       if (me.isCaptain) h += '<button class="btn wide next" data-h="skip">' + (g.ri + 1 >= g.rounds.length ? 'See how it ended' : 'Next round') + '</button>';
     } else if (g.phase === 'gameOver') {
       h = '<div class="panel intro"><div class="kicker">THAT’S THE NIGHT</div><div class="big" style="margin-top:10px">' + (g.champions.length ? esc(F.names(S, g.champions)) : 'Everyone wins') + '</div><p class="note">' + (g.champions.length ? (g.champions.length > 1 ? 'share the crown.' : 'takes the crown.') : 'No rounds claimed, but who’s counting.') + '</p></div>';
-      h += '<div class="card panel" style="margin-top:12px"><h3>STANDINGS</h3>' + standings() + (g.awards.length ? '<h3 style="margin-top:16px">AWARDS</h3>' + g.awards.map(function (a) { var ap = F.player(S, a.id); return '<div class="award">' + F.med(ap) + '<div><b>' + esc(a.title) + '</b><small>' + esc(ap ? ap.name : '?') + ' · ' + esc(a.blurb) + '</small></div></div>'; }).join('') : '') + '</div>';
+      h += '<div class="card panel"><h3>STANDINGS</h3>' + standings() + (g.awards.length ? '<h3 style="margin-top:16px">AWARDS</h3>' + g.awards.map(function (a) { var ap = F.player(S, a.id); return '<div class="award">' + F.med(ap) + '<div><b>' + esc(a.title) + '</b><small>' + esc(ap ? ap.name : '?') + ' · ' + esc(a.blurb) + '</small></div></div>'; }).join('') : '') + '</div>';
       if (me.isCaptain) h += '<div class="foot"><button class="btn" data-h="again">Play again</button><button class="btn ghost" data-h="lobby">Back to the lobby</button></div>';
     }
     if (g && g.phase !== 'gameOver') h += '<div class="foot">' + (g.cap > 1 ? '<button class="btn ice sm" id="coolBtn">🧊 Cool it down</button>' : '') + (me.isCaptain ? '<button class="btn ghost sm" id="endBtn">End the night</button>' : '') + '</div>';
@@ -297,10 +352,11 @@ input.in:focus { box-shadow: inset 0 0 0 2px var(--accent); }
     var b = e.target.closest('button');
     if (b && !b.disabled) {
       if (b.hasAttribute('data-h')) { send({ t: 'h', a: b.getAttribute('data-h') }); F.sfx.tap(); }
+      else if (b.hasAttribute('data-mate')) { var mid = b.getAttribute('data-mate'); send({ t: 'partner', id: S.partners[me.id] === mid ? null : mid }); F.sfx.tap(); }
       else if (b.hasAttribute('data-set')) {
         var k = b.getAttribute('data-set'), v = b.getAttribute('data-v'), set = {};
         if (k === 'heat') set.heat = Number(v);
-        else if (k === 'rounds') set.rounds = [['line'], ['line', 'corners', 'x'], ['line', 'corners', 'heart', 'x', 'two']][Number(v)];
+        else if (k === 'rounds') set.rounds = LENS[Number(v)][0];
         else set.next = v;
         send({ t: 'h', a: 'settings', settings: set });
       } else if (b.id === 'coolBtn') {

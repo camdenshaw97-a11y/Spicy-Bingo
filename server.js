@@ -50,11 +50,12 @@ const BUILD = (() => {
 const MAX_PLAYERS = 8;
 const MIN_PLAYERS = 2;
 const MAX_ROUNDS = 5;
-const POOL_SIZE = 36;                       // squares in play each round; a card holds 24 of them
+const POOL_SIZE = 48;                       // squares in play each round; a card holds 24, so about half the calls are on yours
+const MIN_POOL = 32;
 const NEXT_CHOICES = ['tap', 'auto'];
 const SPEED = Number(process.env.SPEED_UP) || 1;
 const INTRO_MS = 6500;
-const EMPTY_MS = 3500;                      // a square nobody has: shown, then the next one
+const EMPTY_MS = 5000;                      // a square nobody has: shown with a countdown, then the next one
 const AUTO_NEXT_MS = 9000;
 const ROUND_MS = 12000;
 const ROOM_IDLE_MS = 6 * 60 * 60 * 1000;
@@ -250,7 +251,7 @@ function cleanSettings(s) {
 function newRoom() {
   const room = {
     code: makeCode(), adminToken: rid(), joinKey: rid(9), touched: Date.now(), displays: new Set(), players: new Map(),
-    order: [], settings: JSON.parse(JSON.stringify(DEFAULT_SETTINGS)), game: null, fx: [], fxSeq: 0, timer: null
+    order: [], pairs: {}, settings: JSON.parse(JSON.stringify(DEFAULT_SETTINGS)), game: null, fx: [], fxSeq: 0, timer: null
   };
   rooms.set(room.code, room);
   return room;
@@ -274,13 +275,42 @@ function freeColor(room) {
 const faceTaken = (room, f, except) => [...room.players.values()].some(x => x !== except && room.order.includes(x.id) && x.face === f);
 function freeFace(room) { return Spicy.FACES.find(f => !faceTaken(room, f, null)) || pick(Spicy.FACES); }
 
+/* -------------------------------------------------------------- partners */
+
+// Partners are picked in the lobby: tap someone to pair up. Two players are partners already.
+// Anyone left unpicked is paired at random when the night starts; an odd one out makes a three.
+function unpair(room, a) { const b = room.pairs[a]; if (b && room.pairs[b] === a) delete room.pairs[b]; delete room.pairs[a]; }
+function pairUp(room, a, b) { unpair(room, a); unpair(room, b); if (a !== b) { room.pairs[a] = b; room.pairs[b] = a; } }
+function lobbyPairs(room) {
+  const ids = seats(room), out = {};
+  if (ids.length === 2) { out[ids[0]] = ids[1]; out[ids[1]] = ids[0]; return out; }
+  for (const id of ids) { const m = room.pairs[id]; if (m && ids.includes(m) && room.pairs[m] === id) out[id] = m; }
+  return out;
+}
+function shufflePairs(room) {
+  room.pairs = {};
+  const ids = shuffle(seats(room));
+  for (let i = 0; i + 1 < ids.length; i += 2) pairUp(room, ids[i], ids[i + 1]);
+}
+function makeGroups(room, ids) {
+  const fixed = lobbyPairs(room), groups = [], seen = new Set();
+  for (const id of ids) if (fixed[id] && ids.includes(fixed[id]) && !seen.has(id)) { groups.push([id, fixed[id]]); seen.add(id); seen.add(fixed[id]); }
+  const rest = shuffle(ids.filter(id => !seen.has(id)));
+  for (let i = 0; i + 1 < rest.length; i += 2) groups.push([rest[i], rest[i + 1]]);
+  if (rest.length % 2) { const odd = rest[rest.length - 1]; if (groups.length) pick(groups).push(odd); else groups.push([odd]); }
+  // Keep the pairs for the next game in this room.
+  room.pairs = {};
+  for (const gr of groups) if (gr.length === 2) pairUp(room, gr[0], gr[1]);
+  return groups;
+}
+
 /* ---------------------------------------------------- surviving a restart */
 
 function packRoom(room) {
   const data = {
     v: BACKUP_V, at: Date.now(), code: room.code, adminToken: room.adminToken, joinKey: room.joinKey,
     players: [...room.players.values()].map(p => ({ id: p.id, token: p.token, name: p.name, color: p.color, face: p.face, local: !!p.local })),
-    order: room.order, settings: room.settings, game: room.game, fxSeq: room.fxSeq
+    order: room.order, pairs: room.pairs, settings: room.settings, game: room.game, fxSeq: room.fxSeq
   };
   const iv = crypto.randomBytes(12);
   const c = crypto.createCipheriv('aes-256-gcm', BACKUP_KEY, iv);
@@ -320,8 +350,8 @@ function restoreRoom(blob, code, token, idle) {
   if (!d || d.v !== BACKUP_V || d.code !== code || !token || !same(d.adminToken, token)) return null;
   if (!(Date.now() - d.at < ROOM_IDLE_MS) || rooms.has(code)) return null;
   const room = {
-    code, adminToken: d.adminToken, joinKey: d.joinKey, touched: Date.now(), displays: new Set(), players: new Map(), order: d.order || [],
-    settings: cleanSettings(d.settings), game: d.game, fx: [], fxSeq: (d.fxSeq || 0) + 50, timer: null
+    code, adminToken: d.adminToken, joinKey: d.joinKey, touched: Date.now(), displays: new Set(), players: new Map(), order: d.order || [], pairs: d.pairs || {},
+    settings: cleanSettings(d.settings), game: d.game && d.game.heats ? d.game : null, fx: [], fxSeq: (d.fxSeq || 0) + 50, timer: null
   };
   const hold = Date.now() + SEAT_HOLD_MS;
   for (const p of d.players) room.players.set(p.id, { id: p.id, token: p.token, name: p.name, color: p.color, face: p.face, local: !!p.local, connected: !!p.local, ws: null, hold: p.local ? 0 : hold });
@@ -388,22 +418,36 @@ function dealCard(g, id) {
 function coolCard(g, me) {
   me.card.forEach((sid, s) => { if (sid && sqOf(sid).heat > g.cap && !me.marks[s]) { me.marks[s] = true; me.cooled[s] = true; } });
 }
+// Up to n squares, half confessions and half actions.
+function balanced(list, n) {
+  const c = list.filter(q => q.kind === 'c'), a = list.filter(q => q.kind === 'a'), out = [];
+  while (out.length < n && (c.length || a.length)) out.push((out.length % 2 ? (a.length ? a : c) : (c.length ? c : a)).shift());
+  return out;
+}
+// The squares for this round: all at the round's heat, none used earlier tonight. A heat that comes
+// up twice shares its squares between its two rounds, topped up from the heat below.
 function buildPool(g) {
-  const b = Spicy.band(g.ri, g.rounds.length, g.top);
-  const hi = Math.min(b.hi, g.cap), lo = Math.min(b.lo, hi);
-  g.band = { lo, hi };
-  const inBand = Deck.squares.filter(s => s.heat >= lo && s.heat <= hi);
-  const conf = shuffle(inBand.filter(s => s.kind === 'c')), acts = shuffle(inBand.filter(s => s.kind === 'a'));
-  const half = POOL_SIZE / 2;
-  let pool = conf.slice(0, half).concat(acts.slice(0, half));
-  if (pool.length < POOL_SIZE) pool = pool.concat(conf.slice(half), acts.slice(half)).slice(0, POOL_SIZE);
-  if (pool.length < POOL_SIZE) {
-    const more = shuffle(Deck.squares.filter(s => s.heat <= hi && !pool.includes(s)));
-    pool = pool.concat(more.slice(0, POOL_SIZE - pool.length));
+  const h = Math.min(g.heats[g.ri], g.cap);
+  const used = new Set(g.usedSq);
+  const fresh = k => shuffle(Deck.squares.filter(q => q.heat === k && !used.has(q.id)));
+  const later = g.heats.slice(g.ri + 1).filter(x => Math.min(x, g.cap) === h).length;
+  const own = fresh(h);
+  let pool = balanced(own, Math.min(POOL_SIZE, Math.floor(own.length / (later + 1))));
+  for (let k = h - 1; k >= 1 && pool.length < POOL_SIZE; k--) {
+    if (k < h - 1 && pool.length >= MIN_POOL) break;
+    pool = pool.concat(balanced(fresh(k), POOL_SIZE - pool.length));
   }
-  g.pool = pool.map(s => s.id);
+  if (pool.length < MIN_POOL) {
+    // Only after a lot of cooling down: nothing fresh is left, so squares from earlier rounds come back.
+    const have = new Set(pool.map(q => q.id));
+    const back = shuffle(Deck.squares.filter(q => q.heat <= h && !have.has(q.id))).sort((x, y) => y.heat - x.heat);
+    pool = pool.concat(balanced(back, MIN_POOL - pool.length));
+  }
+  g.pool = pool.map(q => q.id);
+  for (const id of g.pool) if (!used.has(id)) g.usedSq.push(id);
+  g.band = { lo: Math.min(h, ...pool.map(q => q.heat)), hi: h };
   // The calls warm up through the round: milder squares tend to come out first.
-  const order = pool.map(s => ({ id: s.id, w: s.heat + rand() * 1.4 })).sort((a, b) => a.w - b.w);
+  const order = pool.map(q => ({ id: q.id, w: q.heat + rand() * 1.4 })).sort((a, b) => a.w - b.w);
   g.bag = order.map(o => o.id);
 }
 
@@ -413,9 +457,10 @@ function startGame(room) {
   const s = room.settings;
   const players = {};
   for (const id of ids) players[id] = newPlayer();
+  const rounds = s.rounds.slice(0, Spicy.maxRounds(s.heat));
   room.game = {
-    phase: 'intro', started: Date.now(), rounds: s.rounds.slice(), ri: 0, pattern: s.rounds[0], top: s.heat, cap: s.heat, next: s.next, voice: s.voice,
-    order: ids.slice(), players, pool: [], bag: [], called: [], used: [], call: null, bingo: null, round: null, history: [],
+    phase: 'intro', started: Date.now(), rounds, heats: Spicy.schedule(rounds.length, s.heat), ri: 0, pattern: rounds[0], top: s.heat, cap: s.heat, next: s.next, voice: s.voice,
+    order: ids.slice(), players, groups: makeGroups(room, ids), pool: [], bag: [], called: [], used: [], usedSq: [], call: null, bingo: null, round: null, history: [],
     cooledBy: 0, clock: null, awards: null, champions: null, log: [], logSeq: 0
   };
   beginRound(room);
@@ -439,14 +484,28 @@ function beginRound(room) {
 }
 function heatName(b) { return b.lo === b.hi ? Spicy.HEATS[b.hi].name : Spicy.HEATS[b.lo].name + ' to ' + Spicy.HEATS[b.hi].name; }
 
-// Who does an action with this player: their partner when there are two of you, otherwise the bottle decides.
-function partnerFor(room, g, id, avoid) {
+// Who does an action with this player: their partner. In a group of three the bottle picks one of
+// the other two; if your partner has left, the bottle picks from everyone.
+function mateOf(room, g, id, avoid) {
+  const live = x => g.players[x] && !g.players[x].left;
+  const choose = list => {
+    const ok = list.filter(x => !(avoid || []).includes(x)), from = ok.length ? ok : list;
+    const here = from.filter(x => room.players.get(x) && room.players.get(x).connected);
+    return pick(here.length ? here : from);
+  };
+  const mates = ((g.groups || []).find(gr => gr.includes(id)) || []).filter(x => x !== id && live(x));
+  if (mates.length === 1) return { id: mates[0], spun: false };
+  if (mates.length > 1) return { id: choose(mates), spun: true };
   const others = inGame(g).filter(x => x !== id);
-  if (!others.length) return null;
-  if (others.length === 1) return others[0];
-  const here = others.filter(x => room.players.get(x) && room.players.get(x).connected);
-  const pool = (here.length ? here : others).filter(x => !(avoid || []).includes(x));
-  return pick(pool.length ? pool : (here.length ? here : others));
+  if (!others.length) return { id: null, spun: false };
+  if (others.length === 1) return { id: others[0], spun: false };
+  return { id: choose(others), spun: true };
+}
+function joinGroup(g, id) {
+  const live = x => g.players[x] && !g.players[x].left;
+  const lonely = (g.groups || []).find(gr => !gr.includes(id) && gr.filter(live).length === 1);
+  if ((g.groups || []).some(gr => gr.includes(id))) return;
+  if (lonely) lonely.push(id); else g.groups.push([id]);
 }
 // The next square out of the bag, and a task for everyone who has it.
 function callNext(room) {
@@ -468,13 +527,13 @@ function callNext(room) {
     const claimed = new Set();
     for (const id of holders) {
       if (claimed.has(id)) continue;
-      const partner = partnerFor(room, g, id, [...claimed]);
+      const mate = mateOf(room, g, id, [...claimed]), partner = mate.id;
       const pids = [id];
       // Both of you have it: you do it once, together, and you both daub.
       if (partner && holders.includes(partner) && !claimed.has(partner)) pids.push(partner);
       pids.forEach(x => claimed.add(x));
-      call.tasks.push({ n: call.tasks.length, kind: 'a', pids, state: 'act', with: partner, sid, spun: inGame(g).length > 2 });
-      if (inGame(g).length > 2 && partner) fx(room, 'bottle', { pid: id, with: partner });
+      call.tasks.push({ n: call.tasks.length, kind: 'a', pids, state: 'act', with: partner, sid, spun: mate.spun });
+      if (mate.spun && partner) fx(room, 'bottle', { pid: id, with: partner });
     }
   }
   fx(room, 'call', { sid, n: call.n, holders });
@@ -519,14 +578,14 @@ function answer(room, actor, m) {
       break;
     case 'dare': {
       if (t.kind !== 'c' || t.state !== 'ask') return;
-      // Never have? Earn the square anyway: a dare from the same heat, done with your partner.
-      const inPlay = new Set(g.pool.concat(g.used));
+      // Never have? Earn the square anyway: a dare from this round's heat, done with your partner.
       const hi = Math.min(g.band.hi, g.cap);
-      let options = Deck.squares.filter(s => s.kind === 'a' && s.heat <= hi && s.heat >= g.band.lo && !inPlay.has(s.id));
-      if (!options.length) options = Deck.squares.filter(s => s.kind === 'a' && s.heat <= hi);
+      let options = Deck.dares.filter(d => d.heat === hi && !g.used.includes(d.id));
+      if (!options.length) { g.used = g.used.filter(x => sqOf(x).heat !== hi); options = Deck.dares.filter(d => d.heat === hi); }
       const d = pick(options);
       g.used.push(d.id);
-      t.state = 'dare'; t.dare = d.id; t.with = partnerFor(room, g, who); t.spun = inGame(g).length > 2;
+      const mate = mateOf(room, g, who);
+      t.state = 'dare'; t.dare = d.id; t.with = mate.id; t.spun = mate.spun;
       if (t.spun && t.with) fx(room, 'bottle', { pid: who, with: t.with });
       fx(room, 'dare', { pid: who });
       log(room, pname(room, who) + ' hasn’t, so takes a dare instead.', 'dare');
@@ -552,11 +611,10 @@ function bingo(room, winners) {
   g.phase = 'bingo';
   const hi = Math.min(g.band.hi, g.cap);
   const prizes = {};
-  const avoid = [];
   for (const id of winners) {
     const opts = shuffle(Deck.prizes.filter(p => p.heat === hi)).slice(0, 3);
     while (opts.length < 3) { const more = Deck.prizes.filter(p => p.heat <= hi && !opts.includes(p)); if (!more.length) break; opts.push(pick(more)); }
-    const from = partnerFor(room, g, id, avoid.concat(winners.length < inGame(g).length ? winners : []));
+    const from = mateOf(room, g, id).id;
     prizes[id] = { choices: opts.map(p => p.id), pick: null, from, done: false };
     P(g, id).wins++; P(g, id).stats.prizes++;
   }
@@ -666,7 +724,7 @@ function addLocal(room, m) {
   room.players.set(p.id, p);
   room.order.push(p.id);
   const g = room.game;
-  if (g && g.phase !== 'gameOver') { g.players[p.id] = newPlayer(); g.order.push(p.id); dealCard(g, p.id); }
+  if (g && g.phase !== 'gameOver') { g.players[p.id] = newPlayer(); g.order.push(p.id); joinGroup(g, p.id); dealCard(g, p.id); }
   fx(room, 'joined', { name: p.name, pid: p.id });
 }
 function control(room, actor, m) {
@@ -681,6 +739,9 @@ function control(room, actor, m) {
     case 'endGame': if (g && g.phase !== 'gameOver') endGame(room, 'early'); return;
     case 'skip': skip(room); return;
     case 'next': next(room); return;
+    case 'shufflePartners': if (!g) shufflePairs(room); return;
+    case 'pair': if (!g && room.players.has(m.a1) && room.players.has(m.b)) { if (lobbyPairs(room)[m.a1] === m.b) unpair(room, m.a1); else pairUp(room, m.a1, m.b); } return;
+    case 'clearPartners': if (!g) room.pairs = {}; return;
   }
 }
 
@@ -694,7 +755,7 @@ function publicState(room) {
   const s = {
     code: room.code, joinKey: room.joinKey, phase: g ? g.phase : 'lobby',
     players: (g ? g.order.filter(id => room.players.has(id)) : seats(room)).map(pl).filter(Boolean),
-    captain: captainId(room), settings: room.settings, minPlayers: MIN_PLAYERS, maxPlayers: MAX_PLAYERS, maxRounds: MAX_ROUNDS,
+    captain: captainId(room), partners: g ? null : lobbyPairs(room), settings: room.settings, maxRoundsFor: [0, 1, 2, 3, 4].map(h => h ? Spicy.maxRounds(h) : 0), minPlayers: MIN_PLAYERS, maxPlayers: MAX_PLAYERS, maxRounds: MAX_ROUNDS,
     fx: room.fx, game: null
   };
   if (g) {
@@ -703,7 +764,8 @@ function publicState(room) {
       const p = g.players[id];
       if (!p) continue;
       const d = p.card.length ? Spicy.distance(patternOf(g), p.marks) : null;
-      players[id] = { wins: p.wins, left: p.left, away: d ? d.away : null, stats: p.stats, card: p.card, marks: p.marks, cooled: p.cooled };
+      const mates = ((g.groups || []).find(gr => gr.includes(id)) || []).filter(x => x !== id && g.players[x] && !g.players[x].left);
+      players[id] = { wins: p.wins, left: p.left, away: d ? d.away : null, stats: p.stats, card: p.card, marks: p.marks, cooled: p.cooled, mates };
     }
     const sqs = {};
     for (const id of g.pool) sqs[id] = sqView(id);
@@ -715,7 +777,7 @@ function publicState(room) {
       for (const id of Object.keys(g.bingo.prizes)) { const z = g.bingo.prizes[id]; bingo.prizes[id] = { choices: z.choices.map(prizeView), pick: z.pick ? prizeView(z.pick) : null, from: z.from, done: z.done }; }
     }
     s.game = {
-      phase: g.phase, rounds: g.rounds, ri: g.ri, pattern: g.pattern, top: g.top, cap: g.cap, band: g.band, next: g.next, voice: g.voice,
+      phase: g.phase, rounds: g.rounds, heats: g.heats, ri: g.ri, pattern: g.pattern, top: g.top, cap: g.cap, band: g.band, next: g.next, voice: g.voice,
       order: g.order.filter(id => g.players[id]), players, squares: sqs, called: g.called, left: g.bag.length, call, bingo,
       round: g.round, history: g.history,
       clock: g.clock && g.clock.show ? { what: g.clock.what, left: Math.max(0, g.clock.at - Date.now()), len: g.clock.len } : null,
@@ -792,7 +854,7 @@ function joinRoom(ws, room, m) {
     p = { id: rid(6), token: rid(), name, color: freeColor(room), face: Spicy.FACES.includes(want) && !faceTaken(room, want, null) ? want : freeFace(room), connected: true, ws: null };
     room.players.set(p.id, p);
     room.order.push(p.id);
-    if (g) { g.players[p.id] = newPlayer(); g.order.push(p.id); dealCard(g, p.id); log(room, name + ' joins in.', 'join'); }
+    if (g) { g.players[p.id] = newPlayer(); g.order.push(p.id); joinGroup(g, p.id); dealCard(g, p.id); log(room, name + ' joins in.', 'join'); }
     fx(room, 'joined', { name: p.name, pid: p.id, late: !!g });
   }
   attach(ws, room, p);
@@ -874,7 +936,12 @@ function onMessage(ws, m) {
       if (m.a === 'next') { next(room); break; }
       // With a shared screen in the room, the screen runs the night; otherwise the captain does.
       if (captainId(room) !== p.id) break;
-      if (['start', 'skip', 'again', 'settings', 'kick', 'endGame'].includes(m.a) || (m.a === 'lobby' && g && g.phase === 'gameOver')) control(room, p.id, m);
+      if (['start', 'skip', 'again', 'settings', 'kick', 'endGame', 'shufflePartners', 'clearPartners'].includes(m.a) || (m.a === 'lobby' && g && g.phase === 'gameOver')) control(room, p.id, m);
+      break;
+    case 'partner':
+      if (g) break;
+      if (m.id && m.id !== p.id && room.players.has(m.id) && room.order.includes(m.id)) pairUp(room, p.id, m.id);
+      else unpair(room, p.id);
       break;
     case 'answer': answer(room, p.id, m); break;
     case 'prize': choosePrize(room, p.id, m); break;

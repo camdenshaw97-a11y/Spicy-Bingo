@@ -176,17 +176,20 @@ async function main() {
   s = await tv.until(x => x.players.length === 2);
   ok(s.players[0].face === '😈' && s.players[1].name === 'SAM', 'both phones are in, with their faces');
   ok((await alex.until(x => x.me && x.me.isCaptain)).me.isCaptain, 'the first phone in is captain');
+  ok(s.partners[aj.id] === sj.id && s.partners[sj.id] === aj.id, 'two players are partners without picking');
   tv.send({ t: 'h', a: 'start' });
   s = await tv.until(x => x.game && x.game.phase === 'intro');
   const g0 = s.game;
-  ok(g0.band.lo === 1 && g0.band.hi === 2, 'one round at Steamy is played at Flirty to Steamy');
+  ok(g0.band.lo === 2 && g0.band.hi === 2, 'one round at Steamy is played at Steamy');
+  ok(g0.players[aj.id].mates.join() === sj.id && g0.players[sj.id].mates.join() === aj.id, 'and they play as partners');
   const ids = Object.keys(g0.players);
   const cardsOK = ids.every(id => { const c = g0.players[id].card; return c.length === 25 && c[12] === 0 && new Set(c).size === 25 && c.every(x => x === 0 || g0.squares[x]); });
   ok(cardsOK, 'each card is 24 different squares from the round plus the free kiss');
   const heats = Object.values(g0.squares).map(q => q.heat);
-  ok(Object.keys(g0.squares).length === 36 && heats.every(h => h >= 1 && h <= 2), 'the round draws 36 squares from its heat band');
+  ok(Object.keys(g0.squares).length === 48 && heats.every(h => h === 2), 'the round draws 48 squares, all at its heat');
   const kinds = Object.values(g0.squares).map(q => q.kind);
-  ok(kinds.filter(k => k === 'c').length === 18, 'half confessions, half things to do');
+  ok(kinds.filter(k => k === 'c').length === 24, 'half confessions, half things to do');
+  ok(g0.players[aj.id].card.join() !== g0.players[sj.id].card.join(), 'each player has a different card');
   tv.send({ t: 'h', a: 'skip' });
   s = await tv.until(x => x.game.phase === 'call');
   const call1 = s.game.call;
@@ -211,7 +214,8 @@ async function main() {
     phones[owner].send({ t: 'answer', task: t.n, a: 'dare' });
     s = await tv.until(x => x.game.call.tasks[t.n].state === 'dare');
     const tt = s.game.call.tasks[t.n];
-    ok(tt.with === other && s.game.squares[tt.dare] && s.game.squares[tt.dare].kind === 'a', '“Never, dare me” turns it into a dare to do with your partner');
+    const dq = s.game.squares[tt.dare];
+    ok(tt.with === other && !tt.spun && dq && dq.kind === 'd' && dq.heat === 2 && Deck.dares.some(d => d.id === tt.dare), '“Never, dare me” turns it into a dare from this heat, to do with your partner');
     phones[other].send({ t: 'answer', task: t.n, a: 'done' });
     s = await tv.until(x => x.game.call.tasks[t.n].state === 'done');
     const sq = s.game.players[owner].card.indexOf(t.sid);
@@ -250,7 +254,8 @@ async function main() {
   tv.send({ t: 'h', a: 'settings', settings: { heat: 4, rounds: ['line', 'x'] } });
   tv.send({ t: 'h', a: 'start' });
   s = await tv.until(x => x.game && x.game.phase === 'intro');
-  ok(s.game.band.lo === 1 && s.game.band.hi === 2, 'round one of two at X-rated starts at Flirty to Steamy');
+  ok(s.game.heats.join() === '2,4' && s.game.band.hi === 2, 'two rounds up to X-rated: Steamy, then X-rated');
+  ok(Object.values(s.game.players).every(p => p.mates.length === 2), 'the odd one out makes a three with a pair');
   tv.send({ t: 'h', a: 'skip' });
   phones[jo.id] = null;
   let sawBottle = false, sawScreenTask = false;
@@ -338,9 +343,65 @@ async function main() {
   ok(p1.state.game.cap === 1, 'Flirty can’t be cooled any further');
   p1.ws.close(); p2.ws.close();
 
+  console.log('Partners, and a fresh card every round');
+  const q = [];
+  for (const n of ['Ana', 'Ben', 'Cat', 'Dev']) q.push(await client(pass));
+  q[0].send({ t: 'create', as: 'phone', name: 'Ana', settings: { heat: 4, rounds: ['line', 'corners', 'heart', 'x', 'two'] } });
+  const qc = await q[0].wait(m => m.t === 'created');
+  const qid = [(await q[0].wait(m => m.t === 'joined')).id];
+  for (let i = 1; i < 4; i++) { q[i].send({ t: 'join', code: qc.code, name: ['Ana', 'Ben', 'Cat', 'Dev'][i] }); qid.push((await q[i].wait(m => m.t === 'joined')).id); }
+  s = await q[0].until(x => x.players.length === 4);
+  ok(Object.keys(s.partners).length === 0, 'with four, nobody is paired until they pick');
+  q[0].send({ t: 'partner', id: qid[2] });
+  s = await q[0].until(x => x.partners[qid[0]] === qid[2]);
+  ok(s.partners[qid[2]] === qid[0], 'tapping someone makes you partners');
+  q[1].send({ t: 'h', a: 'shufflePartners' });
+  await sleep(150);
+  ok(q[0].state.partners[qid[0]] === qid[2], 'only the captain can shuffle partners');
+  q[0].send({ t: 'h', a: 'shufflePartners' });
+  s = await q[0].until(x => Object.keys(x.partners).length === 4);
+  ok(true, 'the captain can shuffle everyone into pairs');
+  q[0].send({ t: 'partner', id: qid[2] });
+  await q[0].until(x => x.partners[qid[0]] === qid[2]);
+  q[0].send({ t: 'h', a: 'start' });
+  s = await q[0].until(x => x.game && x.game.phase === 'intro');
+  ok(s.game.players[qid[0]].mates.join() === qid[2] && s.game.players[qid[1]].mates.join() === qid[3], 'the night starts with those partners');
+  ok(s.game.heats.join() === '1,2,3,4,4', 'five rounds warm up from Flirty and finish at X-rated');
+  const seen = new Set();
+  let clash = false, heatOK = true, nobody = 0, partial = 0, calls = 0, partnerTask = true;
+  for (let ri = 0; ri < 5; ri++) {
+    s = await q[0].until(x => x.game && x.game.ri === ri && x.game.phase === 'intro', 6000);
+    const want = s.game.heats[ri];
+    if (s.game.band.hi !== want || !Object.values(s.game.squares).every(x => x.heat === want || (ri >= 3 && x.heat === 3))) heatOK = false;
+    for (const id of qid) for (const sid of s.game.players[id].card) { if (!sid) continue; if (seen.has(sid)) clash = true; }
+    for (const sid of Object.keys(s.game.squares)) seen.add(Number(sid));
+    q[0].send({ t: 'h', a: 'skip' });
+    let lastN = 0;
+    for (;;) {
+      s = await q[0].until(x => x.game.phase === 'call' ? !!(x.game.call && x.game.call.n !== lastN) : x.game.phase !== 'intro', 6000);
+      if (s.game.phase !== 'call') break;
+      const c = s.game.call, holders = qid.filter(id => s.game.players[id].card.includes(c.sid));
+      calls++;
+      if (!holders.length) nobody++; else if (holders.length < 4) partial++;
+      for (const t of c.tasks) if (t.kind === 'a' && t.with && s.game.players[t.pids[0]].mates[0] !== t.with) partnerTask = false;
+      lastN = c.n;
+      q[0].send({ t: 'h', a: 'skip' });
+    }
+    if (q[0].state.game.phase === 'roundOver') q[0].send({ t: 'h', a: 'skip' });
+  }
+  ok(!clash, 'no square comes back in a later round');
+  ok(heatOK, 'each round is played at its own heat (the two X-rated rounds top up with leftover Spicy)');
+  ok(nobody > 0 && partial > 0, 'like real bingo, some squares are on nobody’s card and most are on only some (' + nobody + ' on nobody’s)');
+  ok(partnerTask, 'things to do are always done with your partner');
+  s = await q[0].until(x => x.game.phase === 'gameOver', 6000);
+  ok(s.game.history.length === 5, 'all five rounds were played');
+  q.forEach(c => c.ws.close());
+
   console.log('The deck');
   const sqs = Deck.squares;
-  ok([1, 2, 3, 4].every(h => ['c', 'a'].every(k => sqs.filter(q => q.heat === h && q.kind === k).length >= 18)), 'every heat has at least 18 of each kind');
+  ok([1, 2, 3, 4].every(h => ['c', 'a'].every(k => sqs.filter(q => q.heat === h && q.kind === k).length >= 35)), 'every heat has at least 35 of each kind');
+  ok(new Set(sqs.map(q => q.card.toLowerCase())).size === sqs.length, 'no square appears twice, at any heat');
+  ok([1, 2, 3, 4].every(h => Deck.dares.filter(d => d.heat === h).length >= 10) && new Set(Deck.dares.map(d => d.todo)).size === Deck.dares.length, 'every heat has its own dares');
   ok(sqs.filter(q => q.kind === 'a').every(q => q.todo), 'every action says what to do');
   ok(Deck.sayOf(sqs.find(q => q.card === 'Made out with a cougar')) === 'I have made out with a cougar', 'a confession reads as “I have…”');
   ok([1, 2, 3, 4].every(h => Deck.prizes.filter(p => p.heat === h).length >= 3), 'every heat has prizes');

@@ -8,7 +8,7 @@
   F.TITLE = 'SPICY BINGO';
   F.SUB = 'FOR CONSENTING ADULTS';
   // Shown small on the start screens. Goes up with every change; CHANGELOG.md says what each one was.
-  F.VERSION = '1.0.0';
+  F.VERSION = '1.1.0';
 
   F.$ = function (sel, root) { return (root || document).querySelector(sel); };
   F.esc = function (s) {
@@ -341,7 +341,7 @@
       if (s === B.FREE) { h += '<div class="sq free on' + (way[s] ? ' way' : '') + '" data-key="s' + s + '"><span class="kiss">💋</span><b>FREE KISS</b></div>'; continue; }
       var q = g.squares[sid] || { card: '?', kind: 'c', heat: 1 };
       var cls = 'sq ' + (q.kind === 'c' ? 'conf' : 'act') + ' h' + q.heat + (me.marks[s] ? ' on' : '') + (me.cooled && me.cooled[s] ? ' cooled' : '') + (sid === now ? ' now' : '') + (way[s] ? ' way' : '');
-      h += '<div class="' + cls + '" data-key="s' + s + '"><i>' + (q.kind === 'c' ? 'I HAVE…' : 'DO IT') + '</i><b>' + F.esc(q.card) + '</b>' + (me.marks[s] ? '<span class="kiss">' + (me.cooled && me.cooled[s] ? '🧊' : '💋') + '</span>' : '') + '</div>';
+      h += '<div class="' + cls + '" data-key="s' + s + '"><i>' + (q.kind === 'c' ? 'I HAVE…' : 'DO IT') + '</i><b' + (q.card.length > 38 ? ' class="xl"' : q.card.length > 26 ? ' class="l"' : '') + '>' + F.esc(q.card) + '</b>' + (me.marks[s] ? '<span class="kiss">' + (me.cooled && me.cooled[s] ? '🧊' : '💋') + '</span>' : '') + '</div>';
     }
     return '<div class="scard' + (opts.cls ? ' ' + opts.cls : '') + '">' + h + '</div>';
   };
@@ -369,7 +369,7 @@
     var mine = viewer !== 'screen' && (t.pids.indexOf(viewer) >= 0 || t.with === viewer);
     var key = g.call.n + '-' + t.n;
     var h = '<div class="task' + (mine && !fin ? ' mine' : '') + (fin ? ' fin' : '') + '" data-key="t' + key + '"><div class="who">' + who(st, t.pids);
-    if (t.with && (t.kind === 'a' || t.state === 'dare' || (t.state === 'done' && t.dare))) {
+    if (t.with && t.pids.indexOf(t.with) < 0 && (t.kind === 'a' || t.state === 'dare' || (t.state === 'done' && t.dare))) {
       var w = F.player(st, t.with);
       h += '<span class="with">' + (t.spun ? '<span class="bottle">🍾</span>' : '') + ' with</span>' + F.med(w) + '<span>' + F.esc(w ? w.name : '?') + '</span>';
     }
@@ -396,9 +396,18 @@
     var h = '<div class="called" data-key="call' + c.n + '"><div class="kind">' + (sq.kind === 'c' ? 'CONFESSION' : 'DO IT TOGETHER') + '</div><div class="txt">' + F.esc(sq.card) + '</div>' +
       (sq.kind === 'a' ? '<div class="todo">' + F.esc(sq.todo) + '</div>' : '') +
       '<div class="meta">' + F.heatChip(sq.heat) + '<span class="num">SQUARE ' + c.n + ' · ' + g.left + ' LEFT</span></div></div>';
-    if (!c.tasks.length) h += '<div class="nobody">Nobody has this one. Next…</div>';
-    else h += '<div class="tasks">' + c.tasks.map(function (t) { return F.taskView(st, viewer, t); }).join('') + '</div>';
+    if (!c.tasks.length) h += '<div class="nobody" data-key="nb' + c.n + '"><b>Nobody has this one.</b> Not on anyone’s card, so it’s a free pass.' + F.clockBar(g, 'Next square coming up') + '</div>';
+    else {
+      h += '<div class="tasks">' + c.tasks.map(function (t) { return F.taskView(st, viewer, t); }).join('') + '</div>';
+      if (c.done && g.clock) h += '<div class="nobody">' + F.clockBar(g, 'Next square coming up') + '</div>';
+    }
     return h;
+  };
+  // A bar that runs down to whatever happens next on its own, with a word on what that is.
+  F.clockBar = function (g, label) {
+    if (!g || !g.clock) return '';
+    var secs = g.clock.left / 1000;
+    return '<div class="clock" data-key="clk' + g.clock.what + (g.call ? g.call.n : '') + '-' + g.ri + '" data-live>' + (label ? '<span>' + F.esc(label) + '</span>' : '') + '<div class="clockbar"><i style="animation: drain ' + secs + 's linear forwards"></i></div></div>';
   };
   F.prizeView = function (st, viewer) {
     var g = st.game, b = g.bingo;

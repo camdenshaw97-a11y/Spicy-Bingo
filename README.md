@@ -37,16 +37,25 @@ On Render: a free Node web service from this repo, build `npm install`, start `n
 ## How it plays
 
 - **2 to 8 players.** Each on their own phone, or sitting at the big screen ("Add a player on this
-  screen"). A big screen is optional: a phone can start the night and run it.
+  screen"). A big screen is optional: "Start a game on this phone" runs the whole night from a phone.
+- **Partners.** Two players are partners automatically. With more, tap someone in the lobby to pair
+  up (or tap two players on the big screen); the captain can shuffle everyone. Anyone left unpicked
+  is paired at random at the start, and an odd one out joins a pair as a three (the bottle picks
+  which of the other two they're with each time).
 - **Heat:** Flirty 😘, Steamy 💋, Spicy 🌶️, X-rated 🔥. You pick the top heat; the night warms up
-  to it round by round (three rounds at X-rated go Flirty, then Steamy to Spicy, then Spicy to
-  X-rated), and inside a round the milder squares tend to come out first.
+  to it, one heat per round (three rounds at X-rated: Steamy, Spicy, X-rated). A heat comes up at
+  most twice, so a Flirty night is at most two rounds.
 - **Rounds:** one, three or five, each with a pattern (Any Line, Four Corners, The Heart, The X, Two
-  Lines…). Each round deals fresh cards from 36 squares, half confessions and half actions.
+  Lines…). Every round deals everyone a different card of 24 from a pool of 48 fresh squares at that
+  round's heat, so like real bingo about half the calls are on your card and some are on nobody's.
+  No square comes back in a later round. When a heat comes up twice, its two rounds share its
+  squares and top up with leftovers from the heat below.
 - **A confession** asks only the player who has it: "I have" (daub), "Never. Dare me" (a dare from
-  the same heat, done with your partner, then daub) or Pass.
-- **An action** is done with your partner. With three or more the bottle spins to pick who. If you
-  both have it, you do it once and both daub. Actions with a time on them have a timer.
+  the round's heat, done with your partner, then daub) or Pass. Every heat has its own dares.
+- **An action** is done with your partner. If you both have it, you do it once and both daub.
+  Actions with a time on them have a timer.
+- **Nobody has it?** The square shows "Nobody has this one" with a 5-second bar, then the next one
+  comes up (or tap Next).
 - **Pass is always free**, and anyone can **cool it down**: the heat drops one level for the rest of
   the night, nobody is told who asked, and squares above it are iced over (daubed) so nobody loses
   a line.
