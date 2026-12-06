@@ -2,7 +2,7 @@
 
 Every push gets an entry here, newest first. The version is the one shown small on the join screen.
 
-## 1.1.0 · December 6, 2026 · commit `COMMIT`
+## 1.1.0 · December 6, 2026 · commit `9fffd1b`
 
 From the first playtest.
 - Plays like real bingo now: everyone gets a different card from a bigger pool (48 squares a round),
