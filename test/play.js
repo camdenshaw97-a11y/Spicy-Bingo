@@ -397,6 +397,91 @@ async function main() {
   ok(s.game.history.length === 5, 'all five rounds were played');
   q.forEach(c => c.ws.close());
 
+  console.log('Limits, your own squares, swaps, timers, pause, and dropping out');
+  const e1 = await client(pass);
+  e1.send({ t: 'create', as: 'phone', name: 'Kai', settings: { heat: 4, rounds: ['line', 'corners'] } });
+  const ec = await e1.wait(m => m.t === 'created');
+  const k1 = await e1.wait(m => m.t === 'joined');
+  let e2 = await client(pass);
+  e2.send({ t: 'join', code: ec.code, name: 'Lee' });
+  let k2 = await e2.wait(m => m.t === 'joined');
+  await e1.until(x => x.players.length === 2);
+  // Lee drops in the lobby and comes back by name: same seat.
+  e2.ws.terminate();
+  s = await e1.until(x => x.players.some(p => p.id === k2.id && !p.on));
+  ok(s.players.length === 2, 'a phone that drops in the lobby keeps its seat');
+  e2 = await client(pass);
+  e2.send({ t: 'join', code: ec.code, name: 'Lee' });
+  const k2b = await e2.wait(m => m.t === 'joined');
+  ok(k2b.id === k2.id, 'and gets it back by typing the same name');
+  e1.send({ t: 'limits', ids: ['oral', 'nonsense'] });
+  s = await e1.until(x => x.me.limits.length === 1);
+  ok(s.me.limits.join() === 'oral' && !JSON.stringify(e2.state).includes('"oral"]') , 'limits are kept, and only the player sees their own');
+  e1.send({ t: 'custom', a: 'add', kind: 'c', heat: 1, card: 'I have kissed someone in a lift' });
+  e1.send({ t: 'custom', a: 'add', kind: 'a', heat: 1, card: 'Lift kiss', todo: 'Kiss your partner like the doors are about to open.', secs: 30 });
+  e2.send({ t: 'custom', a: 'add', kind: 'd', heat: 1, todo: 'Sing your partner a love song.' });
+  s = await e1.until(x => x.customCount === 3);
+  ok(s.me.custom.length === 2 && s.me.custom[0].card === 'Kissed someone in a lift', 'players add their own squares; each sees only theirs, and “I have” is tidied off');
+  e2.send({ t: 'custom', a: 'del', id: s.me.custom[0].id });
+  await sleep(150);
+  ok(e1.state.customCount === 3, 'nobody can delete someone else’s square');
+  e1.send({ t: 'h', a: 'start' });
+  s = await e1.until(x => x.game && x.game.phase === 'intro');
+  const mineIds = e1.state.me.custom.map(c => c.id);
+  ok(mineIds.every(id => s.game.squares[id]), 'your own squares are in the first round');
+  const oralIds = Deck.squares.filter(q => q.tags.includes('oral')).map(q => q.id);
+  ok([k1.id, k2.id].every(id => !s.game.players[id].card.some(sid => oralIds.includes(sid))), 'a limit keeps oral off both cards (things to do count for partners too)');
+  // Swap a square.
+  const c1 = s.game.players[k1.id].card, before = c1[0];
+  e1.send({ t: 'swap', s: 0 });
+  s = await e1.until(x => x.game.players[k1.id].swaps === 1);
+  ok(s.game.players[k1.id].card[0] !== before && !s.game.players[k1.id].card.slice(1).includes(s.game.players[k1.id].card[0]), 'a swap puts a different square on the card');
+  e1.send({ t: 'swap', s: 12 });
+  e1.send({ t: 'swap', s: 1 }); e1.send({ t: 'swap', s: 2 });
+  s = await e1.until(x => x.game.players[k1.id].swaps === 0);
+  await sleep(100);
+  ok(e1.state.game.players[k1.id].swaps === 0 && e1.state.game.players[k1.id].card[12] === 0, 'two swaps a night, and never the free kiss');
+  // Pause.
+  e2.send({ t: 'pause', on: true });
+  s = await e1.until(x => x.game.paused);
+  const left0 = s.game.clock && s.game.clock.left;
+  e1.send({ t: 'h', a: 'skip' });
+  await sleep(400);
+  ok(e1.state.game.phase === 'intro' && e1.state.game.paused, 'anyone can pause, and nothing moves while paused');
+  ok(!left0 || Math.abs(e1.state.game.clock.left - left0) < 5, 'the clock stops while paused');
+  e1.send({ t: 'pause', on: false });
+  s = await e1.until(x => !x.game.paused);
+  ok(true, 'anyone can carry on');
+  e1.send({ t: 'h', a: 'skip' });
+  // Find a task with a timer and start it.
+  let timed = null;
+  for (let i = 0; i < 60 && !timed; i++) {
+    s = await e1.until(x => x.game.phase !== 'intro' && x.game.call, 6000);
+    if (s.game.phase !== 'call') break;
+    const t = s.game.call.tasks.find(t => t.state === 'act' && s.game.squares[t.sid].secs);
+    if (t) { timed = t; break; }
+    const n = s.game.call.n;
+    e1.send({ t: 'h', a: 'skip' });
+    await e1.until(x => x.game.phase !== 'call' || x.game.call.n !== n, 6000);
+  }
+  if (timed) {
+    const who = timed.pids.includes(k2.id) || timed.with === k2.id ? e2 : e1;
+    who.send({ t: 'answer', task: timed.n, a: 'timer' });
+    s = await e1.until(x => x.game.call.tasks[timed.n].timer);
+    const tt = s.game.call.tasks[timed.n].timer;
+    ok(tt.secs === s.game.squares[timed.sid].secs && tt.left > 0, 'a timer starts once, for everyone');
+  } else ok(false, 'found a square with a timer');
+  // Lee's phone goes quiet mid-game; they come back by name to the same card.
+  const cardBefore = e1.state.game.players[k2.id].card.join();
+  e2.ws.terminate();
+  await e1.until(x => x.players.some(p => p.id === k2.id && !p.on));
+  e2 = await client(pass);
+  e2.send({ t: 'join', code: ec.code, name: 'Lee' });
+  const k2c = await e2.wait(m => m.t === 'joined');
+  s = await e2.until(x => x.game);
+  ok(k2c.id === k2.id && s.game.players[k2.id].card.join() === cardBefore, 'a phone that drops mid-game rejoins the same seat and card');
+  e1.ws.close(); e2.ws.close();
+
   console.log('The deck');
   const sqs = Deck.squares;
   ok([1, 2, 3, 4].every(h => ['c', 'a'].every(k => sqs.filter(q => q.heat === h && q.kind === k).length >= 35)), 'every heat has at least 35 of each kind');
@@ -405,6 +490,8 @@ async function main() {
   ok(sqs.filter(q => q.kind === 'a').every(q => q.todo), 'every action says what to do');
   ok(Deck.sayOf(sqs.find(q => q.card === 'Made out with a cougar')) === 'I have made out with a cougar', 'a confession reads as “I have…”');
   ok([1, 2, 3, 4].every(h => Deck.prizes.filter(p => p.heat === h).length >= 3), 'every heat has prizes');
+  ok(Deck.TOPICS.length >= 8 && Deck.TOPICS.every(t => Deck.squares.some(q => q.tags.includes(t.id))), 'every limit covers some squares');
+  ok(Deck.dares.filter(d => d.secs).length >= 30, 'most dares have a timer');
 
   await stop();
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

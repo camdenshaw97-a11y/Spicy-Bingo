@@ -45,8 +45,10 @@ input.in:focus { box-shadow: inset 0 0 0 2px var(--accent); }
 #status .med { font-size: 16px; }
 #status .mid { flex: 1; min-width: 0; }
 #status .mid b { display: block; font: 900 15px/1 var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#status .mid small { display: block; font: 900 10px/1 var(--text); letter-spacing: .2em; color: var(--accent2); margin-top: 5px; }
+#status .mid small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; font: 900 10px/1 var(--text); letter-spacing: .2em; color: var(--accent2); margin-top: 5px; }
 #status .heat { font-size: 10px; }
+#status .calmb { flex: none; width: 34px; height: 34px; border: 0; border-radius: 50%; background: var(--pit); box-shadow: inset 0 0 0 1.5px var(--edge); font-size: 17px; cursor: pointer; padding: 0; }
+.capbar .sw { color: var(--gold); letter-spacing: .15em; }
 #status .heart { color: var(--accent); font-size: 13px; margin: 0 -4px; }
 #status .mid b .w { color: var(--accent2); }
 .big { font: 900 italic 34px/1.1 var(--display); color: #fff; margin: 0 0 8px; text-shadow: var(--neon); }
@@ -136,7 +138,7 @@ input.in:focus { box-shadow: inset 0 0 0 2px var(--accent); }
   var sess = F.store.get('sb.seat', null);        // { code, token, name, at }
   var backup = F.store.get('sb.backup', null);    // { code, blob, admin, got }
   var face = F.store.get('sb.face', B.FACES[0]);
-  var S = null, me = null, conn = null, hello = null, lastSeq = null, downAt = 0;
+  var S = null, me = null, conn = null, hello = null, lastSeq = null, downAt = 0, sentLimits = false;
 
   $('#jlogo').innerHTML = F.LOGO;
   $('#ver').textContent = 'VERSION ' + F.VERSION;
@@ -191,6 +193,7 @@ input.in:focus { box-shadow: inset 0 0 0 2px var(--accent); }
     return { blob: backup.blob, admin: backup.admin, idle: downAt && backup.got ? Math.max(0, downAt - backup.got) : 0 };
   }
   function leaveToJoin(msg) {
+    sentLimits = false;
     S = null; me = null; hello = null; lastSeq = null;
     F.store.del('sb.seat'); sess = null;
     $('#play').classList.remove('on'); $('#join').classList.add('on');
@@ -210,7 +213,11 @@ input.in:focus { box-shadow: inset 0 0 0 2px var(--accent); }
     } else if (m.t === 'backup') {
       if (backup && backup.code === m.code) { backup.blob = m.blob; backup.got = Date.now(); F.store.set('sb.backup', backup); if (hello && hello.backup) hello.backup = backupFor(m.code); }
     } else if (m.t === 'state') {
-      S = m.s; me = S.me; render();
+      S = m.s; me = S.me;
+      // Bring this phone's remembered limits into a new room.
+      var saved = F.store.get('sb.limits', null);
+      if (saved && saved.length && !me.limits.length && !sentLimits) { sentLimits = true; me.limits = saved; send({ t: 'limits', ids: saved }); }
+      render();
     } else if (m.t === 'error') {
       if (m.code === 'noroom' && m.wait && sess) {
         // The server has just restarted: give the room a moment to come back.
@@ -254,6 +261,7 @@ input.in:focus { box-shadow: inset 0 0 0 2px var(--accent); }
       }).join('') + '</div>' + pairsList() + '<p class="note">Things to do, you do with your partner. Anyone without one is paired at random when the night starts' + (S.players.length % 2 ? ', and the odd one out makes a three: the bottle picks which of the other two you’re with' : '') + '.</p>' +
         (me.isCaptain ? '<div class="chips" style="margin-top:14px"><button class="chip" data-h="shufflePartners">🔀 Shuffle everyone</button>' + (Object.keys(S.partners).length ? '<button class="chip" data-h="clearPartners">Clear all</button>' : '') + '</div>' : '') + '</div>';
     }
+    h += limitsBox() + ownBox();
     if (me.admin || full) h += qrBox();
     var st = S.settings;
     if (me.isCaptain) {
@@ -263,6 +271,20 @@ input.in:focus { box-shadow: inset 0 0 0 2px var(--accent); }
     } else h += '<div class="card panel"><p class="note" style="margin:0">' + esc(S.captain ? F.names(S, [S.captain]) : 'The big screen') + ' starts the night.</p></div>';
     h += '<p class="note">How it works: everyone gets their own card. A square is called. If it’s on your card, own up (“I have…”) or do it with your partner to daub it with a kiss. Never done it? Take a dare instead. Line up the pattern to win a prize. Pass on anything, any time.</p>';
     return h;
+  }
+  function limitsBox() {
+    return '<div class="card panel"><h3>YOUR LIMITS<small>🔒 only you see these</small></h3>' + F.limitChips(S, me.limits) +
+      '<p class="note">Tap anything you’d rather skip tonight. It stays off your card, out of your dares and prizes, and out of anything your partner does with you. Nobody is told. You can change this during the game too.</p></div>';
+  }
+  function ownBox() {
+    var mine = me.custom || [], others = S.customCount - mine.length;
+    var kinds = { c: 'I have…', a: 'Do it together', d: 'Dare' };
+    return '<div class="card panel"><h3>YOUR OWN SQUARES<small>' + (S.customCount ? S.customCount + ' added for tonight' : 'just for tonight') + '</small></h3>' +
+      (mine.length ? '<div class="mine-sq">' + mine.map(function (c) {
+        return '<div data-key="c' + c.id + '">' + F.heatChip(c.heat) + '<span>' + esc(c.kind === 'd' ? c.todo : c.card) + '<small>' + kinds[c.kind] + (c.kind === 'a' && c.todo ? ' · ' + esc(c.todo) : '') + (c.secs ? ' · ' + c.secs + ' s' : '') + '</small></span><button class="x" data-cdel="' + c.id + '" aria-label="Remove">✕</button></div>';
+      }).join('') + '</div>' : '') +
+      '<p class="note">Write your own confessions, things to do and dares. They go into tonight’s squares, and nobody sees who wrote them' + (others > 0 ? ' (' + others + ' from the others so far)' : '') + '.</p>' +
+      '<div class="chips" style="margin-top:14px"><button class="chip" id="addOwn">＋ Add your own</button>' + (me.isCaptain && S.customCount ? '<button class="chip" id="clearOwn">Clear everyone’s</button>' : '') + '</div></div>';
   }
   function pairsList() {
     var done = {}, rows = [];
@@ -286,7 +308,8 @@ input.in:focus { box-shadow: inset 0 0 0 2px var(--accent); }
     var g = S.game, mine = g.players[me.id];
     if (!mine || !mine.card.length) return '';
     var away = mine.away;
-    return '<div class="capbar"><span>YOUR CARD</span><span class="away' + (away === 1 ? ' one' : '') + '">' + (away === 0 ? 'BINGO!' : away === 1 ? 'ONE AWAY' : away != null ? away + ' AWAY' : '') + '</span></div>' + F.card(g, me.id, { way: way, cls: way ? 'won' : '' });
+    var canSwap = (g.phase === 'intro' || g.phase === 'call') && mine.swaps > 0;
+    return '<div class="capbar"><span>YOUR CARD' + (canSwap ? ' · <span class="sw">TAP TO SWAP (' + mine.swaps + ')</span>' : '') + '</span><span class="away' + (away === 1 ? ' one' : '') + '">' + (away === 0 ? 'BINGO!' : away === 1 ? 'ONE AWAY' : away != null ? away + ' AWAY' : '') + '</span></div>' + F.card(g, me.id, { way: way, cls: way ? 'won' : '' });
   }
   function patLine(g) {
     var pat = B.patternById(g.pattern);
@@ -296,7 +319,9 @@ input.in:focus { box-shadow: inset 0 0 0 2px var(--accent); }
     var g = S.game, h = '';
     var p = F.player(S, me.id) || me;
     var mates = g ? (g.players[me.id] ? g.players[me.id].mates : []) : (S.partners && S.partners[me.id] ? [S.partners[me.id]] : []);
-    $('#statusIn').innerHTML = F.med(p) + '<div class="mid"><b>' + esc(me.name) + (mates.length ? ' <span class="w">♥ ' + esc(F.names(S, mates)) + '</span>' : '') + '</b><small>' + (g ? 'ROUND ' + (g.ri + 1) + ' OF ' + g.rounds.length + ' · ' : '') + 'ROOM ' + esc(S.code) + '</small></div>' + (g && g.band ? F.heatChip(g.band.hi) : '');
+    $('#statusIn').innerHTML = F.med(p) + '<div class="mid"><b>' + esc(me.name) + (mates.length ? ' <span class="w">♥ ' + esc(F.names(S, mates)) + '</span>' : '') + '</b><small>' + (g ? 'ROUND ' + (g.ri + 1) + '/' + g.rounds.length + ' · ' : 'ROOM ') + esc(S.code) + '</small></div>' + (g && g.band ? F.heatChip(g.band.hi) : '') + '<button class="calmb" id="calmBtn" title="Calm mode: hide the game behind a plain note" aria-label="Hide the screen">🙈</button>';
+    if (g && g.chime != null) F.chimeOn = g.chime;
+    F.pauseLayer(g && g.paused && g.phase !== 'gameOver', send);
     if (!g) h = lobby();
     else if (g.phase === 'intro') {
       var pat = B.patternById(g.pattern);
@@ -319,7 +344,10 @@ input.in:focus { box-shadow: inset 0 0 0 2px var(--accent); }
       h += '<div class="card panel"><h3>STANDINGS</h3>' + standings() + (g.awards.length ? '<h3 style="margin-top:16px">AWARDS</h3>' + g.awards.map(function (a) { var ap = F.player(S, a.id); return '<div class="award">' + F.med(ap) + '<div><b>' + esc(a.title) + '</b><small>' + esc(ap ? ap.name : '?') + ' · ' + esc(a.blurb) + '</small></div></div>'; }).join('') : '') + '</div>';
       if (me.isCaptain) h += '<div class="foot"><button class="btn" data-h="again">Play again</button><button class="btn ghost" data-h="lobby">Back to the lobby</button></div>';
     }
-    if (g && g.phase !== 'gameOver') h += '<div class="foot">' + (g.cap > 1 ? '<button class="btn ice sm" id="coolBtn">🧊 Cool it down</button>' : '') + (me.isCaptain ? '<button class="btn ghost sm" id="endBtn">End the night</button>' : '') + '</div>';
+    if (g && g.phase !== 'gameOver') {
+      h += '<div class="foot"><button class="btn ghost sm" id="pauseBtn">⏸ Pause</button>' + (g.cap > 1 ? '<button class="btn ice sm" id="coolBtn">🧊 Cool it down</button>' : '') + '</div>';
+      h += '<div class="foot"><button class="btn ghost sm" id="limitsBtn">🔒 My limits</button>' + (me.isCaptain ? '<button class="btn ghost sm" id="endBtn">End the night</button>' : '') + '</div>';
+    }
     h += '<div class="foot"><button class="btn ghost sm" id="leaveBtn">Leave</button></div>';
     F.morph($('#main'), h);
     effects();
@@ -331,7 +359,7 @@ input.in:focus { box-shadow: inset 0 0 0 2px var(--accent); }
       if (e.type === 'call') F.sfx.call();
       else if (e.type === 'have' || e.type === 'done') F.sfx.kiss();
       else if (e.type === 'bottle') F.sfx.spin();
-      else if (e.type === 'bingo') { F.sfx.bingo(); F.floatText('BINGO!'); if (navigator.vibrate) navigator.vibrate([80, 60, 160]); }
+      else if (e.type === 'bingo') { F.sfx.bingo(); F.floatText('BINGO!'); F.buzz([80, 60, 160]); }
       else if (e.type === 'cooled') { F.sfx.cool(); F.floatText('🧊 Cooler now'); }
       else if (e.type === 'round') F.sfx.round();
       else if (e.type === 'gameOver') F.sfx.champion();
@@ -342,7 +370,7 @@ input.in:focus { box-shadow: inset 0 0 0 2px var(--accent); }
     if (g && g.call && g.call.n !== lastCall) {
       lastCall = g.call.n;
       var mineNow = g.call.tasks.some(function (t) { return t.pids.indexOf(me.id) >= 0 || t.with === me.id; });
-      if (mineNow && navigator.vibrate) navigator.vibrate(120);
+      if (mineNow) F.buzz(120);
     }
     lastPhase = g ? g.phase : 'lobby';
   }
@@ -363,6 +391,14 @@ input.in:focus { box-shadow: inset 0 0 0 2px var(--accent); }
         F.confirm('Cool it down?', 'Turns the heat down one level for the rest of the night. Squares above it are daubed with ice so nobody loses out. Nobody is told who asked.', 'Cool it down').then(function (ok) { if (ok) send({ t: 'cool' }); });
       } else if (b.id === 'endBtn') {
         F.confirm('End the night?', 'Skips to the final standings.', 'End it', true).then(function (ok) { if (ok) send({ t: 'h', a: 'endGame' }); });
+      } else if (b.id === 'pauseBtn') { send({ t: 'pause', on: true }); F.sfx.tap();
+      } else if (b.id === 'limitsBtn') { limitsDialog();
+      } else if (b.hasAttribute('data-limit')) { toggleLimit(b.getAttribute('data-limit'));
+      } else if (b.id === 'addOwn') {
+        F.customDialog(S.settings.heat).then(function (f) { if (f) send({ t: 'custom', a: 'add', kind: f.kind, heat: f.heat, secs: f.secs, card: f.card, todo: f.todo }); });
+      } else if (b.hasAttribute('data-cdel')) { send({ t: 'custom', a: 'del', id: Number(b.getAttribute('data-cdel')) });
+      } else if (b.id === 'clearOwn') {
+        F.confirm('Clear everyone’s own squares?', 'Removes all the squares and dares the players wrote for tonight.', 'Clear them', true).then(function (ok) { if (ok) send({ t: 'custom', a: 'clear' }); });
       } else if (b.id === 'leaveBtn') {
         F.confirm('Leave the game?', 'You can come back with the same name.', 'Leave', true).then(function (ok) { if (ok) { send({ t: 'leave' }); leaveToJoin(''); } });
       }
@@ -372,10 +408,30 @@ input.in:focus { box-shadow: inset 0 0 0 2px var(--accent); }
     if (sq && S && S.game) {
       var s = Number(String(sq.getAttribute('data-key')).slice(1)), mine = S.game.players[me.id];
       var q = mine && S.game.squares[mine.card[s]];
-      if (q) F.dialog({ title: q.card, text: q.kind === 'c' ? 'A confession. If it’s called, say “' + q.say + '” to daub it.' : q.todo + (q.secs ? ' (' + q.secs + ' seconds)' : '') });
+      if (!q) return;
+      var g = S.game, live = mine.card[s] && !mine.marks[s] && (g.phase === 'intro' || g.phase === 'call') && !(g.call && !g.call.done && g.call.sid === mine.card[s]);
+      var text = q.kind === 'c' ? 'A confession. If it’s called, say “' + q.say + '” to daub it.' : q.todo + (q.secs ? ' (' + q.secs + ' seconds)' : '');
+      var btns = [{ label: 'OK', kind: 'pri', value: false }];
+      if (live && mine.swaps > 0) { text += ' Not for you? Swap it for another square. You have ' + F.plural(mine.swaps, 'swap') + ' left tonight.'; btns = [{ label: 'Swap it', kind: 'pri', value: true }, { label: 'Keep it', value: false }]; }
+      F.dialog({ title: q.card, text: text, buttons: btns }).then(function (v) { if (v === true) { send({ t: 'swap', s: s }); F.sfx.tap(); } });
     }
   });
 
+  // Limits: private, remembered on this phone for next time, and sent whenever they change.
+  function toggleLimit(id) {
+    var l = (me.limits || []).slice(), i = l.indexOf(id);
+    if (i >= 0) l.splice(i, 1); else l.push(id);
+    me.limits = l; F.store.set('sb.limits', l);
+    send({ t: 'limits', ids: l }); F.sfx.tap();
+  }
+  function limitsDialog() {
+    F.dialog({ title: 'Your limits', text: 'Only you see these. Anything you tap comes off your card now (unless it’s already daubed), and stays out of your dares, prizes and anything your partner does with you.', html: '<div id="limDlg">' + F.limitChips(S, me.limits || []) + '</div><div style="height:16px"></div>', buttons: [{ label: 'Done', kind: 'pri', value: true }] });
+  }
+  document.addEventListener('click', function (e) {
+    var c = e.target.closest('#limDlg [data-limit]');
+    if (c) { toggleLimit(c.getAttribute('data-limit')); var on = c.classList.toggle('on'); c.textContent = (on ? '🚫 ' : '') + c.textContent.replace(/^🚫 /, ''); return; }
+    if (e.target.closest('#calmBtn')) { F.calm.toggle('phone'); }
+  });
   F.stayAwake();
   if (sess && sess.code && sess.token && (!qCode || qCode === sess.code)) start({ t: 'rejoin', code: sess.code, token: sess.token, backup: backupFor(sess.code) });
 })();

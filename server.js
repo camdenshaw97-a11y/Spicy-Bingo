@@ -83,7 +83,10 @@ const SEED = (() => {
 const BACKUP_KEY = crypto.createHash('sha256').update('spicy-bingo room backup|' + SEED).digest();
 const SIGN_KEY = crypto.createHash('sha256').update('spicy-bingo pass|' + SEED).digest();
 
-const DEFAULT_SETTINGS = { heat: 4, rounds: ['line', 'corners', 'x'], next: 'tap', voice: false };
+const DEFAULT_SETTINGS = { heat: 4, rounds: ['line', 'corners', 'x'], next: 'tap', voice: false, chime: true };
+const SWAPS = 2;                            // squares each player may swap out per night
+const MAX_CUSTOM = 40;
+const LOBBY_HOLD_MS = 90 * 1000;            // a phone that drops in the lobby keeps its seat this long
 const rooms = new Map();
 
 /* ------------------------------------------------------------- the PIN */
@@ -243,6 +246,7 @@ function cleanSettings(s) {
   if (Array.isArray(s.rounds)) { const r = s.rounds.filter(id => Spicy.patternById(id)).slice(0, MAX_ROUNDS); if (r.length) out.rounds = r; }
   if (NEXT_CHOICES.includes(s.next)) out.next = s.next;
   if (typeof s.voice === 'boolean') out.voice = s.voice;
+  if (typeof s.chime === 'boolean') out.chime = s.chime;
   return out;
 }
 
@@ -251,7 +255,7 @@ function cleanSettings(s) {
 function newRoom() {
   const room = {
     code: makeCode(), adminToken: rid(), joinKey: rid(9), touched: Date.now(), displays: new Set(), players: new Map(),
-    order: [], pairs: {}, settings: JSON.parse(JSON.stringify(DEFAULT_SETTINGS)), game: null, fx: [], fxSeq: 0, timer: null
+    order: [], pairs: {}, custom: [], settings: JSON.parse(JSON.stringify(DEFAULT_SETTINGS)), game: null, fx: [], fxSeq: 0, timer: null
   };
   rooms.set(room.code, room);
   return room;
@@ -309,7 +313,8 @@ function makeGroups(room, ids) {
 function packRoom(room) {
   const data = {
     v: BACKUP_V, at: Date.now(), code: room.code, adminToken: room.adminToken, joinKey: room.joinKey,
-    players: [...room.players.values()].map(p => ({ id: p.id, token: p.token, name: p.name, color: p.color, face: p.face, local: !!p.local })),
+    players: [...room.players.values()].map(p => ({ id: p.id, token: p.token, name: p.name, color: p.color, face: p.face, local: !!p.local, limits: p.limits || [] })),
+    custom: room.custom || [],
     order: room.order, pairs: room.pairs, settings: room.settings, game: room.game, fxSeq: room.fxSeq
   };
   const iv = crypto.randomBytes(12);
@@ -350,11 +355,11 @@ function restoreRoom(blob, code, token, idle) {
   if (!d || d.v !== BACKUP_V || d.code !== code || !token || !same(d.adminToken, token)) return null;
   if (!(Date.now() - d.at < ROOM_IDLE_MS) || rooms.has(code)) return null;
   const room = {
-    code, adminToken: d.adminToken, joinKey: d.joinKey, touched: Date.now(), displays: new Set(), players: new Map(), order: d.order || [], pairs: d.pairs || {},
+    code, adminToken: d.adminToken, joinKey: d.joinKey, touched: Date.now(), displays: new Set(), players: new Map(), order: d.order || [], pairs: d.pairs || {}, custom: (d.custom || []).map(addCustomId),
     settings: cleanSettings(d.settings), game: d.game && d.game.heats ? d.game : null, fx: [], fxSeq: (d.fxSeq || 0) + 50, timer: null
   };
   const hold = Date.now() + SEAT_HOLD_MS;
-  for (const p of d.players) room.players.set(p.id, { id: p.id, token: p.token, name: p.name, color: p.color, face: p.face, local: !!p.local, connected: !!p.local, ws: null, hold: p.local ? 0 : hold });
+  for (const p of d.players) room.players.set(p.id, { id: p.id, token: p.token, name: p.name, color: p.color, face: p.face, local: !!p.local, limits: p.limits || [], connected: !!p.local, ws: null, hold: p.local ? 0 : hold });
   const g = room.game;
   if (g && g.clock) {
     const used = Math.max(0, Math.min(Number(idle) || 0, 10 * 60 * 1000));
@@ -374,6 +379,7 @@ function clearTimer(room) { if (room.timer) { clearTimeout(room.timer); room.tim
 function setClock(room, what, ms, show) {
   ms = Math.round(ms / SPEED);
   room.game.clock = { what, at: Date.now() + ms, len: ms, show: !!show };
+  if (room.game.paused) room.game.clock.rest = ms;
   armTimer(room);
 }
 function stopClock(room) { if (room.game) room.game.clock = null; clearTimer(room); }
@@ -382,6 +388,7 @@ function armTimer(room) {
   const g = room.game;
   if (!g || !g.clock) return;
   const c = g.clock;
+  if (g.paused) return;
   room.timer = setTimeout(() => {
     room.timer = null;
     if (room.game !== g || g.clock !== c) return;
@@ -401,14 +408,49 @@ function onClock(room, what) {
 const P = (g, id) => g.players[id];
 const inGame = g => g.order.filter(id => g.players[id] && !g.players[id].left);
 const patternOf = g => Spicy.patternById(g.pattern);
-const sqOf = id => Deck.byId.get(id);
+// Squares and dares written by the players for the night live beside the deck, under their own ids.
+const customById = new Map();
+let customSeq = 100000 + crypto.randomInt(1e6);
+function addCustomId(c) { customById.set(c.id, c); return c; }
+const sqOf = id => Deck.byId.get(id) || customById.get(id);
+
+/* --------------------------------------------------------------- limits */
+
+const TOPIC_IDS = new Set(Deck.TOPICS.map(t => t.id));
+const limitsOf = (room, id) => { const p = room.players.get(id); return p && p.limits ? p.limits : []; };
+// May this go on this player's card / be asked of them? Confessions answer to their own limits;
+// things to do answer to their partner's too.
+function okFor(room, g, id, q) {
+  if (!q || !q.tags || !q.tags.length) return true;
+  const mine = limitsOf(room, id);
+  if (q.tags.some(t => mine.includes(t))) return false;
+  if (q.kind === 'c') return true;
+  const mates = g ? (((g.groups || []).find(gr => gr.includes(id))) || []).filter(x => x !== id) : [];
+  return !mates.some(m => q.tags.some(t => limitsOf(room, m).includes(t)));
+}
 
 function newPlayer() {
-  return { card: [], marks: [], cooled: [], left: false, wins: 0, stats: { have: 0, dares: 0, acts: 0, passes: 0, prizes: 0 } };
+  return { card: [], marks: [], cooled: [], left: false, wins: 0, swaps: SWAPS, stats: { have: 0, dares: 0, acts: 0, passes: 0, prizes: 0, swaps: 0 } };
 }
-function dealCard(g, id) {
+// A fresh square for this player that isn't in play yet: from the round's heat down. It joins the
+// round's pool and the bag of calls.
+function extraSquare(room, g, id, avoid) {
+  const h = Math.min(g.band.hi, g.cap), used = new Set(g.usedSq), inPool = new Set(g.pool);
+  for (let k = h; k >= 1; k--) {
+    const q = shuffle(Deck.squares.filter(x => x.heat === k && !used.has(x.id) && !inPool.has(x.id) && !(avoid || []).includes(x.id) && okFor(room, g, id, x)))[0];
+    if (q) {
+      g.pool.push(q.id); g.usedSq.push(q.id);
+      g.bag.splice(crypto.randomInt(g.bag.length + 1), 0, q.id);
+      return q.id;
+    }
+  }
+  return null;
+}
+function dealCard(room, g, id) {
   const me = P(g, id);
-  const ids = shuffle(g.pool.slice()).slice(0, 24);
+  let ids = shuffle(g.pool.filter(sid => okFor(room, g, id, sqOf(sid)))).slice(0, 24);
+  while (ids.length < 24) { const x = extraSquare(room, g, id, ids); if (!x) break; ids.push(x); }
+  if (ids.length < 24) ids = ids.concat(shuffle(g.pool.filter(sid => !ids.includes(sid))).slice(0, 24 - ids.length));
   me.card = ids.slice(0, 12).concat([0], ids.slice(12));
   me.marks = me.card.map((sid, s) => s === Spicy.FREE);
   me.cooled = me.card.map(() => false);
@@ -426,7 +468,7 @@ function balanced(list, n) {
 }
 // The squares for this round: all at the round's heat, none used earlier tonight. A heat that comes
 // up twice shares its squares between its two rounds, topped up from the heat below.
-function buildPool(g) {
+function buildPool(room, g) {
   const h = Math.min(g.heats[g.ri], g.cap);
   const used = new Set(g.usedSq);
   const fresh = k => shuffle(Deck.squares.filter(q => q.heat === k && !used.has(q.id)));
@@ -443,6 +485,10 @@ function buildPool(g) {
     const back = shuffle(Deck.squares.filter(q => q.heat <= h && !have.has(q.id))).sort((x, y) => y.heat - x.heat);
     pool = pool.concat(balanced(back, MIN_POOL - pool.length));
   }
+  // The players' own squares come out from the first round hot enough for them.
+  const last = g.ri === g.heats.length - 1;
+  const mine = shuffle((room.custom || []).filter(c => c.kind !== 'd' && !used.has(c.id) && (c.heat <= h || last))).slice(0, 16);
+  pool = mine.concat(pool.slice(0, Math.max(MIN_POOL, pool.length - mine.length)));
   g.pool = pool.map(q => q.id);
   for (const id of g.pool) if (!used.has(id)) g.usedSq.push(id);
   g.band = { lo: Math.min(h, ...pool.map(q => q.heat)), hi: h };
@@ -476,8 +522,8 @@ function beginRound(room) {
   g.phase = 'intro';
   g.pattern = g.rounds[g.ri];
   g.called = []; g.call = null; g.bingo = null; g.round = null;
-  buildPool(g);
-  for (const id of inGame(g)) dealCard(g, id);
+  buildPool(room, g);
+  for (const id of inGame(g)) dealCard(room, g, id);
   log(room, 'Round ' + (g.ri + 1) + ': ' + patternOf(g).name + ', ' + heatName(g.band) + '.', 'round');
   fx(room, 'round', { ri: g.ri });
   setClock(room, 'intro', INTRO_MS, true);
@@ -564,12 +610,21 @@ function mayAnswer(room, actor, t) {
 }
 function answer(room, actor, m) {
   const g = room.game;
-  if (!g || g.phase !== 'call' || !g.call || g.call.done) return;
+  if (!g || g.paused || g.phase !== 'call' || !g.call || g.call.done) return;
   const t = g.call.tasks[Number(m.task)];
   if (!t || taskFinal(t) || !mayAnswer(room, actor, t)) return;
   const who = t.pids[0];
   const st = P(g, who).stats;
   switch (m.a) {
+    case 'timer': {
+      // One shared countdown for the task: every screen shows it, and it chimes at the end.
+      if (t.state !== 'act' && t.state !== 'dare') return;
+      const q = sqOf(t.state === 'dare' ? t.dare : t.sid);
+      if (!q || !q.secs) return;
+      t.timer = { at: Date.now() + q.secs * 1000, secs: q.secs };
+      fx(room, 'timer', { task: t.n });
+      return;
+    }
     case 'have':
       if (t.kind !== 'c' || t.state !== 'ask') return;
       t.state = 'have'; daubFor(g, who, t.sid); st.have++;
@@ -580,8 +635,11 @@ function answer(room, actor, m) {
       if (t.kind !== 'c' || t.state !== 'ask') return;
       // Never have? Earn the square anyway: a dare from this round's heat, done with your partner.
       const hi = Math.min(g.band.hi, g.cap);
-      let options = Deck.dares.filter(d => d.heat === hi && !g.used.includes(d.id));
-      if (!options.length) { g.used = g.used.filter(x => sqOf(x).heat !== hi); options = Deck.dares.filter(d => d.heat === hi); }
+      const ok = d => okFor(room, g, who, d) && (!d.custom || !g.used.includes(d.id));
+      let options = (room.custom || []).filter(d => d.kind === 'd' && d.heat <= hi && ok(d));
+      if (!options.length) options = Deck.dares.filter(d => d.heat === hi && !g.used.includes(d.id) && ok(d));
+      if (!options.length) { g.used = g.used.filter(x => !sqOf(x) || sqOf(x).custom || sqOf(x).heat !== hi); options = Deck.dares.filter(d => d.heat <= hi && ok(d)); }
+      if (!options.length) options = Deck.dares.filter(d => d.heat === 1);
       const d = pick(options);
       g.used.push(d.id);
       const mate = mateOf(room, g, who);
@@ -612,9 +670,11 @@ function bingo(room, winners) {
   const hi = Math.min(g.band.hi, g.cap);
   const prizes = {};
   for (const id of winners) {
-    const opts = shuffle(Deck.prizes.filter(p => p.heat === hi)).slice(0, 3);
-    while (opts.length < 3) { const more = Deck.prizes.filter(p => p.heat <= hi && !opts.includes(p)); if (!more.length) break; opts.push(pick(more)); }
     const from = mateOf(room, g, id).id;
+    const fine = p => !p.tags.some(t => limitsOf(room, id).includes(t) || (from && limitsOf(room, from).includes(t)));
+    const opts = shuffle(Deck.prizes.filter(p => p.heat === hi && fine(p))).slice(0, 3);
+    for (let k = hi - 1; k >= 1 && opts.length < 3; k--) opts.push(...shuffle(Deck.prizes.filter(p => p.heat === k && fine(p))).slice(0, 3 - opts.length));
+    while (opts.length < 3) { const more = Deck.prizes.filter(p => p.heat === 1 && !opts.includes(p)); if (!more.length) break; opts.push(pick(more)); }
     prizes[id] = { choices: opts.map(p => p.id), pick: null, from, done: false };
     P(g, id).wins++; P(g, id).stats.prizes++;
   }
@@ -625,7 +685,7 @@ function bingo(room, winners) {
 }
 function choosePrize(room, actor, m) {
   const g = room.game;
-  if (!g || g.phase !== 'bingo') return;
+  if (!g || g.paused || g.phase !== 'bingo') return;
   const pz = g.bingo.prizes[m.pid];
   if (!pz || pz.pick || !(actor === m.pid || (actor === 'screen' && room.players.get(m.pid) && room.players.get(m.pid).local))) return;
   const id = Number(m.prize);
@@ -635,7 +695,7 @@ function choosePrize(room, actor, m) {
 }
 function prizeDone(room, actor, m) {
   const g = room.game;
-  if (!g || g.phase !== 'bingo') return;
+  if (!g || g.paused || g.phase !== 'bingo') return;
   const pz = g.bingo.prizes[m.pid];
   if (!pz || !pz.pick || pz.done) return;
   const local = id => room.players.get(id) && room.players.get(id).local;
@@ -676,7 +736,7 @@ function coolDown(room) {
 }
 function skip(room) {
   const g = room.game;
-  if (!g) return;
+  if (!g || g.paused) return;
   if (g.phase === 'intro') callNext(room);
   else if (g.phase === 'call') {
     if (g.call && !g.call.done) { for (const t of g.call.tasks) if (!taskFinal(t)) t.state = 'pass'; settle(room); if (g.phase === 'call') callNext(room); }
@@ -686,9 +746,82 @@ function skip(room) {
 }
 function next(room) {
   const g = room.game;
-  if (!g) return;
+  if (!g || g.paused) return;
   if (g.phase === 'call' && g.call && g.call.done) callNext(room);
   else if (g.phase === 'intro' || g.phase === 'roundOver') skip(room);
+}
+// Anyone can pause, and anyone can carry on. The clocks and timers stop while it's paused.
+function pause(room, on) {
+  const g = room.game;
+  if (!g || g.phase === 'gameOver') return;
+  const now = Date.now();
+  if (on && !g.paused) {
+    g.paused = now;
+    if (g.clock) { g.clock.rest = Math.max(0, g.clock.at - now); clearTimer(room); }
+    fx(room, 'paused');
+  } else if (!on && g.paused) {
+    const gap = now - g.paused;
+    g.paused = null; g.resumes = (g.resumes || 0) + 1;
+    if (g.clock) { g.clock.at = now + (g.clock.rest || 0); delete g.clock.rest; armTimer(room); }
+    if (g.call) for (const t of g.call.tasks) if (t.timer) t.timer.at += gap;
+    fx(room, 'resumed');
+  }
+}
+// Swap one square on your card for one that isn't on it. Two a night.
+function swapSquare(room, g, id, s, free) {
+  const me = P(g, id);
+  if (!me || !me.card.length || s === Spicy.FREE || s < 0 || s > 24 || me.marks[s]) return false;
+  if (!free && me.swaps <= 0) return false;
+  if (g.call && !g.call.done && me.card[s] === g.call.sid) return false;
+  const called = new Set(g.called);
+  let sid = shuffle(g.pool.filter(x => !me.card.includes(x) && !called.has(x) && okFor(room, g, id, sqOf(x))))[0];
+  if (!sid) sid = extraSquare(room, g, id, me.card);
+  if (!sid) return false;
+  me.card[s] = sid;
+  if (!free) { me.swaps--; me.stats.swaps++; }
+  return true;
+}
+function swap(room, id, m) {
+  const g = room.game;
+  if (!g || g.paused || !['intro', 'call'].includes(g.phase)) return;
+  if (swapSquare(room, g, id, Number(m.s), false)) { fx(room, 'swap', { pid: id }); }
+}
+// A player's private limits: kept off their card (and, for things to do, their partner's), out of
+// their dares and prizes. Set mid-game, they clear matching squares off the card straight away.
+function setLimits(room, p, ids) {
+  p.limits = (Array.isArray(ids) ? ids : []).filter(t => TOPIC_IDS.has(t)).slice(0, 20);
+  const g = room.game;
+  if (!g || g.phase === 'gameOver' || !g.players[p.id]) return;
+  const group = ((g.groups || []).find(gr => gr.includes(p.id)) || [p.id]);
+  for (const id of group) {
+    const me = P(g, id);
+    if (!me || !me.card.length) continue;
+    me.card.forEach((sid, s) => { if (sid && !me.marks[s] && !okFor(room, g, id, sqOf(sid))) swapSquare(room, g, id, s, true); });
+  }
+}
+// Squares and dares the players write for tonight. Each player sees their own; nobody knows
+// whose a square is when it's called.
+function custom(room, p, m) {
+  if (room.game && room.game.phase !== 'gameOver') return;
+  room.custom = room.custom || [];
+  if (m.a === 'add') {
+    if (room.custom.length >= MAX_CUSTOM) return send(p.ws, { t: 'error', msg: 'That’s plenty for one night (' + MAX_CUSTOM + ').' });
+    const kind = ['c', 'a', 'd'].includes(m.kind) ? m.kind : 'c';
+    const heat = [1, 2, 3, 4].includes(m.heat) ? m.heat : 1;
+    let card = clean(m.card, 60);
+    const todo = clean(m.todo, 140);
+    if (kind === 'c') card = card.replace(/^I\s+have\s+/i, '').replace(/^./, c => c.toUpperCase());
+    if (kind === 'd' ? !todo : !card || (kind === 'a' && !todo)) return send(p.ws, { t: 'error', msg: kind === 'c' ? 'Write the confession.' : 'Write the square and what to do.' });
+    const secs = [0, 15, 30, 60, 90].includes(m.secs) ? m.secs : 0;
+    const text = kind === 'd' ? todo : card + ' ' + todo;
+    room.custom.push(addCustomId({ id: ++customSeq, heat, kind, card: kind === 'd' ? 'A dare' : card, todo: kind === 'c' ? '' : todo, secs: kind === 'c' ? 0 : secs, tags: Deck.tagsOf(kind, text), by: p.id, custom: true }));
+  } else if (m.a === 'del') {
+    const i = room.custom.findIndex(c => c.id === Number(m.id));
+    if (i >= 0 && (room.custom[i].by === p.id || captainId(room) === p.id || p.id === 'screen')) { customById.delete(room.custom[i].id); room.custom.splice(i, 1); }
+  } else if (m.a === 'clear' && (captainId(room) === p.id || p.id === 'screen')) {
+    for (const c of room.custom) customById.delete(c.id);
+    room.custom = [];
+  }
 }
 function endGame(room, why) {
   const g = room.game;
@@ -724,7 +857,7 @@ function addLocal(room, m) {
   room.players.set(p.id, p);
   room.order.push(p.id);
   const g = room.game;
-  if (g && g.phase !== 'gameOver') { g.players[p.id] = newPlayer(); g.order.push(p.id); joinGroup(g, p.id); dealCard(g, p.id); }
+  if (g && g.phase !== 'gameOver') { g.players[p.id] = newPlayer(); g.order.push(p.id); joinGroup(g, p.id); dealCard(room, g, p.id); }
   fx(room, 'joined', { name: p.name, pid: p.id });
 }
 function control(room, actor, m) {
@@ -755,6 +888,7 @@ function publicState(room) {
   const s = {
     code: room.code, joinKey: room.joinKey, phase: g ? g.phase : 'lobby',
     players: (g ? g.order.filter(id => room.players.has(id)) : seats(room)).map(pl).filter(Boolean),
+    topics: Deck.TOPICS, customCount: (room.custom || []).length, swaps: SWAPS,
     captain: captainId(room), partners: g ? null : lobbyPairs(room), settings: room.settings, maxRoundsFor: [0, 1, 2, 3, 4].map(h => h ? Spicy.maxRounds(h) : 0), minPlayers: MIN_PLAYERS, maxPlayers: MAX_PLAYERS, maxRounds: MAX_ROUNDS,
     fx: room.fx, game: null
   };
@@ -765,11 +899,12 @@ function publicState(room) {
       if (!p) continue;
       const d = p.card.length ? Spicy.distance(patternOf(g), p.marks) : null;
       const mates = ((g.groups || []).find(gr => gr.includes(id)) || []).filter(x => x !== id && g.players[x] && !g.players[x].left);
-      players[id] = { wins: p.wins, left: p.left, away: d ? d.away : null, stats: p.stats, card: p.card, marks: p.marks, cooled: p.cooled, mates };
+      players[id] = { wins: p.wins, left: p.left, away: d ? d.away : null, stats: p.stats, card: p.card, marks: p.marks, cooled: p.cooled, mates, swaps: p.swaps };
     }
     const sqs = {};
     for (const id of g.pool) sqs[id] = sqView(id);
-    const call = g.call ? { sid: g.call.sid, n: g.call.n, done: g.call.done, tasks: g.call.tasks.map(t => Object.assign({}, t)) } : null;
+    const now = g.paused || Date.now();
+    const call = g.call ? { sid: g.call.sid, n: g.call.n, done: g.call.done, tasks: g.call.tasks.map(t => Object.assign({}, t, { timer: t.timer ? { left: Math.max(0, t.timer.at - now), secs: t.timer.secs } : null })) } : null;
     if (call) for (const t of call.tasks) if (t.dare) sqs[t.dare] = sqView(t.dare);
     let bingo = null;
     if (g.bingo) {
@@ -780,7 +915,8 @@ function publicState(room) {
       phase: g.phase, rounds: g.rounds, heats: g.heats, ri: g.ri, pattern: g.pattern, top: g.top, cap: g.cap, band: g.band, next: g.next, voice: g.voice,
       order: g.order.filter(id => g.players[id]), players, squares: sqs, called: g.called, left: g.bag.length, call, bingo,
       round: g.round, history: g.history,
-      clock: g.clock && g.clock.show ? { what: g.clock.what, left: Math.max(0, g.clock.at - Date.now()), len: g.clock.len } : null,
+      clock: g.clock && g.clock.show ? { what: g.clock.what, left: g.paused ? (g.clock.rest || 0) : Math.max(0, g.clock.at - Date.now()), len: g.clock.len } : null,
+      paused: !!g.paused, resumes: g.resumes || 0, chime: room.settings.chime,
       elapsed: g.phase === 'gameOver' ? g.played : Date.now() - g.started, log: g.log.slice(-12), awards: g.awards || null, champions: g.champions || null
     };
   }
@@ -790,7 +926,8 @@ function stateFor(room, pub, p) {
   const s = Object.assign({}, pub);
   const g = room.game;
   const playing = g ? !!(g.players[p.id] && !g.players[p.id].left) : room.order.includes(p.id);
-  s.me = { id: p.id, name: p.name, color: p.color, face: p.face, isCaptain: pub.captain === p.id, playing, admin: !!(p.ws && p.ws.admin) };
+  s.me = { id: p.id, name: p.name, color: p.color, face: p.face, isCaptain: pub.captain === p.id, playing, admin: !!(p.ws && p.ws.admin), limits: p.limits || [],
+    custom: (room.custom || []).filter(c => c.by === p.id).map(c => ({ id: c.id, heat: c.heat, kind: c.kind, card: c.card, todo: c.todo, secs: c.secs })) };
   return s;
 }
 function pushAll(room) {
@@ -843,7 +980,8 @@ function joinRoom(ws, room, m) {
   const g = room.game;
   if (p) {
     if (p.local) return send(ws, { t: 'error', msg: name + ' is playing on the big screen. Pick another name.' });
-    if (p.connected) return send(ws, { t: 'error', msg: 'Someone is already playing as ' + name + '. Pick another name.' });
+    // A seat whose phone has gone quiet (dropped without saying so) can be taken back by name.
+    if (p.connected && p.ws && Date.now() - (p.ws.lastSeen || 0) < 40000) return send(ws, { t: 'error', msg: 'Someone is already playing as ' + name + '. Pick another name.' });
     if (p.hold && Date.now() < p.hold) return send(ws, { t: 'error', msg: name + ' is still reconnecting. Try again in a few seconds.' });
     p.token = rid();
     if (g && g.players[p.id] && g.players[p.id].left && g.phase !== 'gameOver') { g.players[p.id].left = false; if (!room.order.includes(p.id)) room.order.push(p.id); log(room, name + ' is back.', 'join'); }
@@ -854,7 +992,7 @@ function joinRoom(ws, room, m) {
     p = { id: rid(6), token: rid(), name, color: freeColor(room), face: Spicy.FACES.includes(want) && !faceTaken(room, want, null) ? want : freeFace(room), connected: true, ws: null };
     room.players.set(p.id, p);
     room.order.push(p.id);
-    if (g) { g.players[p.id] = newPlayer(); g.order.push(p.id); joinGroup(g, p.id); dealCard(g, p.id); log(room, name + ' joins in.', 'join'); }
+    if (g) { g.players[p.id] = newPlayer(); g.order.push(p.id); joinGroup(g, p.id); dealCard(room, g, p.id); log(room, name + ' joins in.', 'join'); }
     fx(room, 'joined', { name: p.name, pid: p.id, late: !!g });
   }
   attach(ws, room, p);
@@ -919,6 +1057,9 @@ function onMessage(ws, m) {
     else if (m.t === 'prize') choosePrize(room, 'screen', m);
     else if (m.t === 'prizeDone') prizeDone(room, 'screen', m);
     else if (m.t === 'cool') coolDown(room);
+    else if (m.t === 'pause') pause(room, !!m.on);
+    else if (m.t === 'swap') { const x = room.players.get(m.pid); if (x && x.local) swap(room, x.id, m); }
+    else if (m.t === 'custom') custom(room, { id: 'screen', ws }, m);
     else return;
     return pushAll(room);
   }
@@ -947,6 +1088,10 @@ function onMessage(ws, m) {
     case 'prize': choosePrize(room, p.id, m); break;
     case 'prizeDone': prizeDone(room, p.id, m); break;
     case 'cool': coolDown(room); break;
+    case 'pause': pause(room, !!m.on); break;
+    case 'swap': swap(room, p.id, m); break;
+    case 'limits': setLimits(room, p, m.ids); break;
+    case 'custom': custom(room, p, m); break;
     case 'leave': dropPlayer(room, p, false); break;
     default: return;
   }
@@ -959,7 +1104,12 @@ function onClose(ws) {
   const p = room.players.get(ws.pid);
   if (p && p.ws === ws) {
     p.connected = false; p.ws = null;
-    if (!room.game) { const i = room.order.indexOf(p.id); if (i >= 0) room.order.splice(i, 1); room.players.delete(p.id); }
+    // A phone that drops in the lobby keeps its seat (and partner) for a while, in case it comes back.
+    if (!room.game) setTimeout(() => {
+      if (p.connected || room.game || room.players.get(p.id) !== p) return;
+      const i = room.order.indexOf(p.id); if (i >= 0) room.order.splice(i, 1); room.players.delete(p.id); unpair(room, p.id);
+      pushAll(room);
+    }, LOBBY_HOLD_MS).unref();
     pushAll(room);
   }
 }
@@ -973,9 +1123,11 @@ const wss = new WebSocketServer({
 wss.on('connection', (ws, req) => {
   ws.isAlive = true;
   ws.access = req.access;
-  ws.on('pong', () => { ws.isAlive = true; });
+  ws.lastSeen = Date.now();
+  ws.on('pong', () => { ws.isAlive = true; ws.lastSeen = Date.now(); });
   ws.on('message', raw => {
     let m;
+    ws.lastSeen = Date.now();
     try { m = JSON.parse(raw); } catch (e) { return; }
     try { onMessage(ws, m); } catch (e) { console.error('message error', e); }
   });
@@ -989,7 +1141,7 @@ setInterval(() => {
     try { ws.ping(); } catch (e) { /* ignore */ }
   }
   const now = Date.now();
-  for (const [code, room] of rooms) if (now - room.touched > ROOM_IDLE_MS) { clearTimer(room); clearTimeout(room.backupTimer); rooms.delete(code); }
+  for (const [code, room] of rooms) if (now - room.touched > ROOM_IDLE_MS) { for (const c of room.custom || []) customById.delete(c.id); clearTimer(room); clearTimeout(room.backupTimer); rooms.delete(code); }
   for (const [ip, t] of tries) if (now - t.at > TRY_WINDOW_MS) tries.delete(ip);
 }, 30000).unref();
 

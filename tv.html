@@ -135,7 +135,8 @@ body { min-height: 100vh; overflow-x: hidden; }
     var max = S.maxRoundsFor[st.heat], heats = B.schedule(Math.min(st.rounds.length, max), st.heat);
     h += '<h3 style="margin-top:1.4rem">HOW LONG?</h3><div class="chips">' + lens.map(function (l, i) { return '<button class="chip' + (st.rounds.join() === l[0].join() ? ' on' : '') + '" data-set="rounds" data-v="' + i + '">' + l[1] + '</button>'; }).join('') + '</div>';
     h += '<p class="note">' + (st.rounds.length > max ? 'A ' + B.HEATS[st.heat].name + ' night has squares for ' + max + ' rounds, so it’s ' + max + '. ' : '') + 'Every round gets fresh cards: ' + heats.map(function (x) { return B.HEATS[x].emoji; }).join(' → ') + '</p>';
-    h += '<h3 style="margin-top:1.4rem">NEXT SQUARE</h3><div class="chips"><button class="chip' + (st.next === 'tap' ? ' on' : '') + '" data-set="next" data-v="tap">When we tap Next</button><button class="chip' + (st.next === 'auto' ? ' on' : '') + '" data-set="next" data-v="auto">Automatically</button><button class="chip' + (st.voice ? ' on' : '') + '" data-set="voice">🔊 Read squares aloud</button></div></div>';
+    h += '<h3 style="margin-top:1.4rem">YOUR OWN SQUARES</h3><div class="chips"><button class="chip" id="addOwn">＋ Add your own</button>' + (S.customCount ? '<button class="chip" id="clearOwn">Clear all ' + S.customCount + '</button>' : '') + '</div><p class="note">' + (S.customCount ? F.plural(S.customCount, 'square') + ' and dares written for tonight. ' : '') + 'Players can add their own on their phones too, and set private limits there.</p>';
+    h += '<h3 style="margin-top:1.4rem">NEXT SQUARE</h3><div class="chips"><button class="chip' + (st.next === 'tap' ? ' on' : '') + '" data-set="next" data-v="tap">When we tap Next</button><button class="chip' + (st.next === 'auto' ? ' on' : '') + '" data-set="next" data-v="auto">Automatically</button><button class="chip' + (st.voice ? ' on' : '') + '" data-set="voice">🔊 Read squares aloud</button><button class="chip' + (st.chime ? ' on' : '') + '" data-set="chime">🔔 Chime when a timer ends</button></div></div>';
     h += '<button class="btn start" data-h="start"' + (S.players.length < S.minPlayers ? ' disabled' : '') + '>' + (S.players.length < S.minPlayers ? 'Waiting for two players' : 'Start the night') + '</button>';
     h += '<p class="note">A square is called. If it’s on your card, own up (“I have…”) or do it together to daub it with a kiss. Never done it? Take a dare instead. Line up the pattern to win a prize. You do things with your partner; in a three, the bottle picks. Anyone can pass, any time, and anyone can cool the night down.</p></div></div>';
     return h;
@@ -167,7 +168,7 @@ body { min-height: 100vh; overflow-x: hidden; }
     var cols = ids.length <= 2 ? ids.length : ids.length <= 4 ? 2 : 3;
     return '<div class="cards" style="--cols:' + cols + ';--rows:' + Math.ceil(ids.length / cols) + '">' + ids.map(function (id) {
       var p = F.player(S, id), x = g.players[id], won = way && way[id];
-      return '<div class="pc" data-key="pc' + id + '"><div class="cap">' + F.med(p) + '<b>' + esc(p ? p.name : '?') + (x.mates.length ? ' <span class="mate">♥ ' + esc(F.names(S, x.mates)) + '</span>' : '') + '</b><span class="w">' + (x.wins ? '★ ' + x.wins : '') + '</span><span class="away' + (x.away === 1 ? ' one' : '') + '">' + (x.away === 0 ? 'BINGO' : x.away === 1 ? 'ONE AWAY' : x.away != null ? x.away + ' AWAY' : '') + '</span></div>' + F.card(g, id, { way: won || null, cls: won ? 'won' : '' }) + '</div>';
+      return '<div class="pc" data-key="pc' + id + '"><div class="cap">' + F.med(p, p && !p.on ? 'off' : '') + '<b>' + esc(p ? p.name : '?') + (x.mates.length ? ' <span class="mate">♥ ' + esc(F.names(S, x.mates)) + '</span>' : '') + '</b><span class="w">' + (x.wins ? '★ ' + x.wins : '') + '</span><span class="away' + (x.away === 1 ? ' one' : '') + '">' + (x.away === 0 ? 'BINGO' : x.away === 1 ? 'ONE AWAY' : x.away != null ? x.away + ' AWAY' : '') + '</span></div>' + F.card(g, id, { way: won || null, cls: won ? 'won' : '' }) + '</div>';
     }).join('') + '</div>';
   }
   function standings() {
@@ -194,10 +195,12 @@ body { min-height: 100vh; overflow-x: hidden; }
     var b = '';
     if (g) {
       if (g.phase === 'gameOver') b += '<button class="btn" data-h="again">Play again</button><button class="btn ghost" data-h="lobby">Back to the lobby</button>';
-      else b += '<button class="btn ghost sm" data-h="skip">Skip</button>' + (g.cap > 1 ? '<button class="btn ice sm" id="coolBtn">🧊 Cool it down</button>' : '') + '<button class="btn ghost sm" id="endBtn">End the night</button>';
+      else b += '<button class="btn ghost sm" id="pauseBtn">⏸ Pause</button><button class="btn ghost sm" data-h="skip">Skip</button>' + (g.cap > 1 ? '<button class="btn ice sm" id="coolBtn">🧊 Cool it down</button>' : '') + '<button class="btn ghost sm" id="endBtn">End the night</button>';
     }
-    b += '<span class="sp"></span><button class="btn ghost sm" id="muteBtn">' + (muted ? '🔇 Sound off' : '🔊 Sound on') + '</button><button class="btn ghost sm" id="fsBtn">⛶ Full screen</button>';
+    b += '<span class="sp"></span><button class="btn ghost sm" id="calmBtn" title="Calm mode (H)">🙈 Hide</button><button class="btn ghost sm" id="muteBtn">' + (muted ? '🔇 Sound off' : '🔊 Sound on') + '</button><button class="btn ghost sm" id="fsBtn">⛶ Full screen</button>';
     F.morph($('#bar'), b);
+    if (g) F.chimeOn = g.chime && !muted;
+    F.pauseLayer(g && g.paused && g.phase !== 'gameOver', send);
     effects();
   }
   function effects() {
@@ -248,17 +251,25 @@ body { min-height: 100vh; overflow-x: hidden; }
       if (k === 'heat') set.heat = Number(v);
       else if (k === 'rounds') set.rounds = [['line'], ['line', 'corners', 'x'], ['line', 'corners', 'heart', 'x', 'two']][Number(v)];
       else if (k === 'voice') set.voice = !S.settings.voice;
+      else if (k === 'chime') set.chime = !S.settings.chime;
       else set.next = v;
       F.store.set('sb.settings', Object.assign({}, S.settings, set));
       send({ t: 'h', a: 'settings', settings: set });
     } else if (b.id === 'addLocal') { window.__lf = null; pickFace().then(function (r) { if (r) send({ t: 'h', a: 'addLocal', name: r.name, face: r.face }); }); }
     else if (b.id === 'coolBtn') F.confirm('Cool it down?', 'Turns the heat down one level for the rest of the night. Squares above it are daubed with ice so nobody loses out.', 'Cool it down').then(function (ok) { if (ok) send({ t: 'cool' }); });
     else if (b.id === 'endBtn') F.confirm('End the night?', 'Skips to the final standings.', 'End it', true).then(function (ok) { if (ok) send({ t: 'h', a: 'endGame' }); });
+    else if (b.id === 'pauseBtn') send({ t: 'pause', on: true });
+    else if (b.id === 'calmBtn') F.calm.toggle('tv');
+    else if (b.id === 'addOwn') F.customDialog(S.settings.heat).then(function (f) { if (f) send({ t: 'custom', a: 'add', kind: f.kind, heat: f.heat, secs: f.secs, card: f.card, todo: f.todo }); });
+    else if (b.id === 'clearOwn') F.confirm('Clear everyone’s own squares?', 'Removes all the squares and dares written for tonight.', 'Clear them', true).then(function (ok) { if (ok) send({ t: 'custom', a: 'clear' }); });
     else if (b.id === 'muteBtn') { muted = !muted; F.store.set('sb.muted', muted); F.sfx.mute(muted); render(); }
     else if (b.id === 'fsBtn') { if (document.fullscreenElement) document.exitFullscreen(); else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen(); }
   });
   addEventListener('keydown', function (e) {
-    if (!S || e.target.closest && e.target.closest('input, textarea')) return;
+    if (F.calm.on) { F.calm.toggle('tv'); e.preventDefault(); return; }
+    if (!S || e.target.closest && e.target.closest('input, textarea, .dlg')) return;
+    if (e.key === 'h' || e.key === 'H') { F.calm.toggle('tv'); return; }
+    if ((e.key === 'p' || e.key === 'P') && S.game) { send({ t: 'pause', on: !S.game.paused }); return; }
     if (e.key === ' ') { e.preventDefault(); send({ t: 'h', a: 'next' }); }
     else if (e.key === 'f' || e.key === 'F') $('#fsBtn').click();
     else if (e.key === 'm' || e.key === 'M') $('#muteBtn').click();

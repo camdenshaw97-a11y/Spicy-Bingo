@@ -302,53 +302,53 @@ const SQUARES = `
 // your partner. heat | what to do | seconds (optional)
 const DARES = `
 1|Give your partner a shoulder rub.|30
-1|Kiss your partner's cheek and whisper a compliment.
+1|Kiss your partner's cheek and whisper a compliment.|10
 1|Hold your partner's gaze without laughing.|20
-1|Show your partner your best slow-dance move.
-1|Let your partner draw a heart on your arm with one finger.
+1|Show your partner your best slow-dance move.|30
+1|Let your partner draw a heart on your arm with one finger.|15
 1|Kiss your partner's hand, then their wrist.
 1|Tell your partner your favourite thing about their smile.
-1|Give your partner three kisses on the forehead.
+1|Give your partner three kisses on the forehead.|10
 1|Let your partner pick your pet name for the night.
-1|Do your best runway walk for your partner.
+1|Do your best runway walk for your partner.|20
 1|Give your partner a long hug.|20
-1|Kiss your partner like it's your first date.
+1|Kiss your partner like it's your first date.|15
 2|Make out with your partner.|20
 2|Kiss your partner's neck.|10
 2|Let your partner take off one item of your clothing.
 2|Sit on your partner's lap, facing them, until the next square.
-2|Nibble your partner's ear.
+2|Nibble your partner's ear.|15
 2|Let your partner's hands go anywhere above your waist.|20
-2|Kiss your partner's collarbone.
+2|Kiss your partner's collarbone.|15
 2|Whisper something dirty in your partner's ear.
-2|Kiss your partner's stomach.
+2|Kiss your partner's stomach.|15
 2|Grab your partner's butt and pull them close.
-2|Let your partner kiss you anywhere above the waist.
+2|Let your partner kiss you anywhere above the waist.|30
 2|Gently bite your partner's lip.
 3|Take off your top.
 3|Give your partner a lap dance.|30
-3|Kiss your partner's inner thigh.
+3|Kiss your partner's inner thigh.|20
 3|Let your partner spank you.
 3|Strip to your underwear.
-3|Lick your partner's neck.
+3|Lick your partner's neck.|20
 3|Let your partner touch you over your underwear.|20
 3|Kiss and tease your partner's nipples.|20
 3|Grind on your partner.|20
 3|Describe your favourite position, in detail.
 3|Let your partner leave a hickey wherever they like.
-3|Kiss your partner below the belly button.
-4|Go down on your partner.|30
-4|Let your partner go down on you.|30
+3|Kiss your partner below the belly button.|20
+4|Go down on your partner.|60
+4|Let your partner go down on you.|60
 4|Get completely naked.
-4|Touch yourself while your partner watches.|30
-4|Use your hand on your partner.|30
-4|Let your partner pick a position.|30
-4|Lick your partner anywhere they choose.
-4|Ride your partner.|30
-4|Sixty-nine.|30
+4|Touch yourself while your partner watches.|60
+4|Use your hand on your partner.|60
+4|Let your partner pick a position.|60
+4|Lick your partner anywhere they choose.|30
+4|Ride your partner.|60
+4|Sixty-nine.|60
 4|Let your partner hold your hands down for the rest of the round.
-4|Kiss every part of your partner below the waist.
-4|Let your partner use a toy on you.|30
+4|Kiss every part of your partner below the waist.|60
+4|Let your partner use a toy on you.|60
 `;
 
 // What the round's winner can claim. The winner picks one of three; their partner (or whoever the
@@ -380,6 +380,25 @@ const PRIZES = `
 4|Your partner stays naked for the rest of the night
 `;
 
+// Limits: topics a player can keep off their own card, privately. A square, dare or prize is in a
+// topic when its words match. `kinds` says which kinds a topic covers (c confession, a action,
+// d dare, p prize).
+const TOPICS = [
+  { id: 'oral', name: 'Oral', kinds: 'cadp', re: /go(es|ne)? down|\boral\b|between (your partner's|their) legs|below (your partner's|the) waist|sixty-nine|\b69\b|\blick|\btaste\b|swallow|with your mouth|use your mouth/i },
+  { id: 'sex', name: 'Sex itself', kinds: 'adp', re: /have sex|\bsex\b|missionary|\bride\b|spooning|position|quickie|standing up|get(s)? you off|finish/i },
+  { id: 'toys', name: 'Toys', kinds: 'cadp', re: /\btoys?\b|vibrator|dildo/i },
+  { id: 'tied', name: 'Tied up & blindfolds', kinds: 'cadp', re: /\btie\b|\btied\b|handcuff|blindfold|hands down|restrain|pinned|pin your partner|wrists|hands behind/i },
+  { id: 'rough', name: 'Spanking, biting & hickeys', kinds: 'cadp', re: /spank|\bbite\b(?! or a sip)|nibble|hickey|hair pull|pull your partner's hair|choke|\brough\b/i },
+  { id: 'anal', name: 'Anal', kinds: 'cadp', re: /\banal\b|\brim/i },
+  { id: 'public', name: 'Sex in public places', kinds: 'c', re: /public|outdoors|outside|\bplane\b|\btrain\b|\bbus\b|beach|cinema|office|in a car|car park|changing room|been seen|hot tub|sex at a party|at a party in|festival/i },
+  { id: 'group', name: 'Threesomes & swinging', kinds: 'cadp', re: /threesome|swinger|more than one person|two different people|someone watching|\bwatching\b|watched someone/i },
+  { id: 'exes', name: 'Exes', kinds: 'cadp', re: /\bex\b|\bex's\b|\bexes\b/i },
+  { id: 'media', name: 'Photos & video', kinds: 'cadp', re: /photo|video|record|nudes|camera|sext/i }
+];
+function tagsOf(kind, text) {
+  return TOPICS.filter(t => t.kinds.includes(kind) && t.re.test(text)).map(t => t.id);
+}
+
 function parse() {
   const squares = [];
   let n = 0;
@@ -388,21 +407,21 @@ function parse() {
     if (!t) continue;
     const [h, kind, card, todo, secs] = t.split('|');
     n++;
-    squares.push({ id: n, heat: Number(h), kind, card, todo: todo || '', secs: Number(secs) || 0 });
+    squares.push({ id: n, heat: Number(h), kind, card, todo: todo || '', secs: Number(secs) || 0, tags: tagsOf(kind, card + ' ' + (todo || '')) });
   }
   const prizes = [];
   for (const line of PRIZES.split('\n')) {
     const t = line.trim();
     if (!t) continue;
     const [h, text] = t.split('|');
-    prizes.push({ id: prizes.length + 1, heat: Number(h), text });
+    prizes.push({ id: prizes.length + 1, heat: Number(h), text, tags: tagsOf('p', text) });
   }
   const dares = [];
   for (const line of DARES.split('\n')) {
     const t = line.trim();
     if (!t) continue;
     const [h, todo, secs] = t.split('|');
-    dares.push({ id: 5000 + dares.length + 1, heat: Number(h), kind: 'd', card: 'A dare', todo, secs: Number(secs) || 0 });
+    dares.push({ id: 5000 + dares.length + 1, heat: Number(h), kind: 'd', card: 'A dare', todo, secs: Number(secs) || 0, tags: tagsOf('d', todo) });
   }
   return { squares, prizes, dares };
 }
@@ -417,4 +436,4 @@ function sayOf(sq) {
   return 'I have ' + first;
 }
 
-module.exports = { squares, prizes, dares, byId, sayOf };
+module.exports = { squares, prizes, dares, byId, sayOf, TOPICS: TOPICS.map(t => ({ id: t.id, name: t.name })), tagsOf };

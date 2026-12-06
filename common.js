@@ -8,7 +8,7 @@
   F.TITLE = 'SPICY BINGO';
   F.SUB = 'FOR CONSENTING ADULTS';
   // Shown small on the start screens. Goes up with every change; CHANGELOG.md says what each one was.
-  F.VERSION = '1.1.0';
+  F.VERSION = '1.2.0';
 
   F.$ = function (sel, root) { return (root || document).querySelector(sel); };
   F.esc = function (s) {
@@ -78,11 +78,18 @@
     var lock = null;
     function ask() {
       if (!navigator.wakeLock || document.hidden) return;
-      try { navigator.wakeLock.request('screen').then(function (l) { lock = l; }).catch(function () {}); } catch (e) { /* not allowed here */ }
+      try {
+        navigator.wakeLock.request('screen').then(function (l) {
+          lock = l;
+          // The browser lets go when the tab is hidden or the battery is low: ask again when we can.
+          l.addEventListener('release', function () { lock = null; setTimeout(ask, 1000); });
+        }).catch(function () {});
+      } catch (e) { /* not allowed here */ }
     }
     ask();
-    document.addEventListener('visibilitychange', function () { if (!document.hidden) ask(); });
-    document.addEventListener('click', function () { if (!lock) ask(); }, { passive: true });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden && !lock) ask(); });
+    ['click', 'touchend', 'keydown'].forEach(function (ev) { document.addEventListener(ev, function () { if (!lock) ask(); }, { passive: true }); });
+    setInterval(function () { if (!lock) ask(); }, 30000);
   };
 
   F.fit = function (el, min) {
@@ -172,9 +179,11 @@
       function done(v) { back.classList.add('out'); setTimeout(function () { back.remove(); }, 180); resolve(v); }
       back.addEventListener('click', function (e) {
         var b = e.target.closest('.dlg-btn');
-        if (b) { var bt = (o.buttons || [{ value: true }])[Number(b.getAttribute('data-i'))]; done(inp ? { value: bt.value, text: ta ? ta.value : inp.value, name: ta && back.querySelector('.dlg-name') ? back.querySelector('.dlg-name').value : undefined } : bt.value); }
-        else if (e.target === back && !o.input && !o.textarea) done(o.cancel === undefined ? false : o.cancel);
+        if (b && o.read) { var bt0 = (o.buttons || [{ value: true }])[Number(b.getAttribute('data-i'))]; done({ value: bt0.value, form: o.read(back) }); }
+        else if (b) { var bt = (o.buttons || [{ value: true }])[Number(b.getAttribute('data-i'))]; done(inp ? { value: bt.value, text: ta ? ta.value : inp.value, name: ta && back.querySelector('.dlg-name') ? back.querySelector('.dlg-name').value : undefined } : bt.value); }
+        else if (e.target === back && !o.input && !o.textarea && !o.read) done(o.cancel === undefined ? false : o.cancel);
       });
+      if (o.read) inp = null;
       if (inp && !ta) { setTimeout(function () { inp.focus(); inp.select(); }, 60); inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { var pri = (o.buttons || []).findIndex(function (b) { return b.kind === 'pri'; }); done({ value: pri >= 0 ? o.buttons[pri].value : true, text: inp.value }); } }); }
       if (ta) setTimeout(function () { ta.focus(); }, 60);
       addEventListener('keydown', function esc(e) { if (e.key === 'Escape' && back.parentNode) { done(o.cancel === undefined ? false : o.cancel); removeEventListener('keydown', esc); } });
@@ -360,10 +369,31 @@
   function who(st, ids) {
     return ids.map(function (id) { var p = F.player(st, id); return F.med(p) + '<span>' + F.esc(p ? p.name : '?') + '</span>'; }).join('<span class="with">&amp;</span>');
   }
-  function timer(q, key) {
+  // A task's countdown: one shared clock that every screen shows once someone starts it.
+  function timer(st, q, t, key, may) {
     if (!q || !q.secs) return '';
-    return '<div class="row"><button class="btn ghost sm" data-timer="' + key + '">⏱ ' + q.secs + ' s timer</button></div><div class="timer" id="tm-' + key + '" data-live style="--secs:' + q.secs + 's"><i></i></div>';
+    if (t.timer) {
+      var left = t.timer.left, secs = t.timer.secs, gone = secs * 1000 - left;
+      return '<div class="tclock" data-key="tc' + key + '-' + (st.game.resumes || 0) + '" data-live data-end="' + (Date.now() + left) + '"><b>' + F.clock(left) + '</b><div class="timer"><i style="animation: drain ' + secs + 's linear forwards; animation-delay: -' + (gone / 1000) + 's"></i></div></div>';
+    }
+    return may ? '<div class="row"><button class="btn ghost sm" data-ans="timer" data-task="' + t.n + '">⏱ Start the ' + q.secs + ' s timer</button></div>' : '<div class="state">⏱ ' + q.secs + ' S TIMER</div>';
   }
+  // Timers tick down on every screen; at zero they chime (if the room wants a chime) and buzz.
+  F.chimeOn = true;
+  setInterval(function () {
+    if (document.body.classList.contains('paused')) return;
+    var now = Date.now();
+    document.querySelectorAll('[data-end]').forEach(function (el) {
+      var left = Number(el.getAttribute('data-end')) - now, b = el.querySelector('b');
+      if (left > 0) { if (b) b.textContent = F.clock(left); return; }
+      if (el.hasAttribute('data-rang')) return;
+      el.setAttribute('data-rang', '');
+      if (b) b.textContent = 'TIME!';
+      el.classList.add('rang');
+      if (F.chimeOn && !F.calm.on) { F.sfx.ping(); setTimeout(F.sfx.ping, 350); F.buzz([120, 80, 120]); }
+    });
+  }, 250);
+  F.buzz = function (p) { if (!F.calm.on && navigator.vibrate) navigator.vibrate(p); };
   F.taskView = function (st, viewer, t) {
     var g = st.game, sq = g.squares[t.sid] || {}, may = F.mayAnswer(st, viewer, t), fin = t.state === 'have' || t.state === 'done' || t.state === 'pass';
     var mine = viewer !== 'screen' && (t.pids.indexOf(viewer) >= 0 || t.with === viewer);
@@ -382,7 +412,8 @@
       var q = t.state === 'dare' ? (g.squares[t.dare] || {}) : sq;
       if (t.state === 'dare') h += '<div class="do"><b>Never? Then a dare: ' + F.esc(q.card) + '.</b> ' + F.esc(q.todo) + '</div>';
       else h += '<div class="do">' + F.esc(q.todo) + '</div>';
-      if (may) h += timer(q, key) + '<div class="row"><button class="btn gold" data-ans="done" data-task="' + t.n + '">Done 💋</button><button class="btn ghost" data-ans="pass" data-task="' + t.n + '">Pass</button></div>';
+      h += timer(st, q, t, key, may);
+      if (may) h += '<div class="row"><button class="btn gold" data-ans="done" data-task="' + t.n + '">Done 💋</button><button class="btn ghost" data-ans="pass" data-task="' + t.n + '">Pass</button></div>';
       else h += '<div class="state">IN PROGRESS…</div>';
     } else if (t.state === 'have') h += '<div class="say">“' + F.esc(sq.say) + '.”</div><div class="state ok">OWNED UP 💋 DAUBED</div>';
     else if (t.state === 'done') h += '<div class="state ok">DONE 💋 DAUBED</div>';
@@ -439,10 +470,7 @@
       if (b.hasAttribute('data-ans')) { send({ t: 'answer', task: Number(b.getAttribute('data-task')), a: b.getAttribute('data-ans') }); F.sfx.tap(); }
       else if (b.hasAttribute('data-prize')) { send({ t: 'prize', pid: b.getAttribute('data-pid'), prize: Number(b.getAttribute('data-prize')) }); F.sfx.tap(); }
       else if (b.hasAttribute('data-prizedone')) { send({ t: 'prizeDone', pid: b.getAttribute('data-prizedone') }); F.sfx.kiss(); }
-      else if (b.hasAttribute('data-timer')) {
-        var bar = document.getElementById('tm-' + b.getAttribute('data-timer'));
-        if (bar) { bar.removeAttribute('data-fx-go'); void bar.offsetWidth; bar.setAttribute('data-fx-go', ''); var secs = parseFloat(getComputedStyle(bar).getPropertyValue('--secs')) || 0; setTimeout(function () { if (bar.isConnected) F.sfx.ping(); }, secs * 1000); }
-      }
+
     });
   };
   F.floatText = function (text) {
@@ -450,4 +478,84 @@
     var d = document.createElement('div'); d.className = 'float'; d.textContent = text; document.body.appendChild(d);
     setTimeout(function () { d.remove(); }, 1600);
   };
+
+  /* ---- pause: one layer over everything, on every screen, until anyone carries on ---- */
+  F.pauseLayer = function (on, send) {
+    document.body.classList.toggle('paused', !!on);
+    var el = document.getElementById('pauseLayer');
+    if (!on) { if (el) el.remove(); return; }
+    if (el) return;
+    el = document.createElement('div');
+    el.id = 'pauseLayer';
+    el.innerHTML = '<div class="pl"><div class="kicker">TAKING A BREATHER</div><div class="pbig">Paused</div><p>The game waits for you: no squares, no clocks. Anyone can carry on.</p><button class="btn gold" id="resumeBtn">Carry on ▶</button></div>';
+    el.addEventListener('click', function (e) { if (e.target.closest('#resumeBtn')) { send({ t: 'pause', on: false }); F.sfx.tap(); } });
+    document.body.appendChild(el);
+  };
+
+  /* ---- calm mode: one tap and the screen looks like something else entirely ---- */
+  F.calm = { on: false };
+  F.calm.toggle = function (kind) {
+    var el = document.getElementById('calmLayer'), meta = document.querySelector('meta[name="theme-color"]');
+    if (F.calm.on) {
+      F.calm.on = false;
+      if (el) el.remove();
+      document.title = F.calm.title; if (meta) meta.setAttribute('content', F.calm.theme);
+      F.sfx.mute(F.calm.wasMuted);
+      document.body.classList.remove('calm');
+      return;
+    }
+    F.calm.on = true;
+    F.calm.title = document.title; F.calm.theme = meta ? meta.getAttribute('content') : '';
+    F.calm.wasMuted = F.sfx.isMuted(); F.sfx.mute(true);
+    document.body.classList.add('calm');
+    el = document.createElement('div');
+    el.id = 'calmLayer';
+    var d = new Date();
+    if (kind === 'tv') {
+      document.title = 'Home';
+      el.className = 'calm-tv';
+      el.innerHTML = '<div class="ct-time" data-calmclock></div><div class="ct-date">' + d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) + '</div>';
+      var tick = function () { var c = el.querySelector('[data-calmclock]'); if (!c) return; c.textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); setTimeout(tick, 5000); };
+      setTimeout(tick, 0);
+    } else {
+      document.title = 'Notes'; if (meta) meta.setAttribute('content', '#f7f7f5');
+      el.className = 'calm-notes';
+      el.innerHTML = '<div class="cn-bar"><span>‹ Notes</span><button type="button" id="calmDone">Done</button></div><h1>Weekend</h1><div class="cn-date">' + d.toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' }) + '</div>' +
+        '<ul><li>Pick up dry cleaning</li><li>Milk, eggs, coffee</li><li>Call about the car</li><li>Birthday card for Mum</li><li>Water the plants</li><li>Book a table for Saturday</li></ul>';
+    }
+    el.addEventListener('click', function (e) { if (kind === 'tv' || e.target.closest('#calmDone')) F.calm.toggle(kind); });
+    document.body.appendChild(el);
+  };
+
+  /* ---- limits and the players' own squares, shared by both pages ---- */
+  F.limitChips = function (st, mine) {
+    return '<div class="chips lim">' + (st.topics || []).map(function (t) {
+      var on = mine.indexOf(t.id) >= 0;
+      return '<button class="chip' + (on ? ' on' : '') + '" data-limit="' + t.id + '">' + (on ? '🚫 ' : '') + F.esc(t.name) + '</button>';
+    }).join('') + '</div>';
+  };
+  F.customDialog = function (top) {
+    var heats = [1, 2, 3, 4].map(function (n) { return '<button class="chip' + (n === Math.min(top || 1, 2) ? ' on' : '') + '" data-v="' + n + '">' + B.HEATS[n].emoji + ' ' + B.HEATS[n].name + '</button>'; }).join('');
+    var html = '<div class="cf" data-kind="c">' +
+      '<div class="chips" data-group="kind"><button class="chip on" data-v="c">I have…</button><button class="chip" data-v="a">Do it together</button><button class="chip" data-v="d">A dare</button></div>' +
+      '<label class="cf-l">HOW HOT</label><div class="chips" data-group="heat">' + heats + '</div>' +
+      '<label class="cf-l cf-cl">ON THE SQUARE</label><input class="dlg-in cf-card" maxlength="60" placeholder="e.g. Made out in a lift">' +
+      '<label class="cf-l cf-tl">WHAT TO DO</label><textarea class="dlg-in cf-todo" maxlength="140" rows="3" placeholder="e.g. Kiss your partner against the nearest wall."></textarea>' +
+      '<div class="cf-sl"><label class="cf-l">TIMER</label><div class="chips" data-group="secs"><button class="chip on" data-v="0">None</button><button class="chip" data-v="30">30 s</button><button class="chip" data-v="60">60 s</button><button class="chip" data-v="90">90 s</button></div></div>' +
+      '<p class="cf-n">Nobody sees who wrote it. Confessions read as “I have…”, so write them as something you’ve done.</p></div>';
+    return F.dialog({
+      title: 'Add your own', html: html, buttons: [{ label: 'Add it', kind: 'pri', value: true }, { label: 'Cancel', value: false }],
+      read: function (back) {
+        var cf = back.querySelector('.cf'), on = function (g) { var b = cf.querySelector('[data-group="' + g + '"] .chip.on'); return b ? b.getAttribute('data-v') : null; };
+        return { kind: on('kind'), heat: Number(on('heat')), secs: Number(on('secs')), card: cf.querySelector('.cf-card').value, todo: cf.querySelector('.cf-todo').value };
+      }
+    }).then(function (r) { return r && r.value ? r.form : null; });
+  };
+  document.addEventListener('click', function (e) {
+    var c = e.target.closest('.cf .chips .chip');
+    if (!c) return;
+    var grp = c.parentNode;
+    grp.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === c); });
+    if (grp.getAttribute('data-group') === 'kind') grp.closest('.cf').setAttribute('data-kind', c.getAttribute('data-v'));
+  });
 })();

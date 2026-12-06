@@ -56,6 +56,21 @@ On Render: a free Node web service from this repo, build `npm install`, start `n
   Actions with a time on them have a timer.
 - **Nobody has it?** The square shows "Nobody has this one" with a 5-second bar, then the next one
   comes up (or tap Next).
+- **Limits (private).** Each player can tap topics to skip tonight (oral, toys, tied up, anal,
+  threesomes, exes, photos and video, and more), in the lobby or mid-game. They stay off that
+  player's card, out of their dares and prizes, and out of things their partner does with them.
+  Nobody else sees them. The phone remembers them for next time. Topics are matched by words in
+  each square (`TOPICS` in deck.js).
+- **Your own squares.** In the lobby anyone can write confessions, things to do (with an optional
+  timer) and dares for tonight. They go into the night's squares; nobody sees who wrote them.
+- **Swaps.** Two per player per night: tap a square on your card to swap it for another.
+- **Timers.** Things to do and dares with a time have a shared countdown that every screen shows,
+  with a chime at the end (a lobby setting on the big screen).
+- **Pause** from any phone or the big screen (P). Clocks and timers stop until anyone carries on.
+- **Calm mode** (🙈 on a phone, Hide or H on the big screen): the phone turns into a plain note and
+  the big screen into a clock, with sound and buzzing off. Tap Done, or any key, to come back.
+- **Dropping out:** a phone that drops keeps its seat and card (90 seconds in the lobby, all night
+  in a game) and comes back on its own, or by typing the same name. The screen stays awake.
 - **Pass is always free**, and anyone can **cool it down**: the heat drops one level for the rest of
   the night, nobody is told who asked, and squares above it are iced over (daubed) so nobody loses
   a line.

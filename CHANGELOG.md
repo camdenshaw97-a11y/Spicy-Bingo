@@ -2,6 +2,26 @@
 
 Every push gets an entry here, newest first. The version is the one shown small on the join screen.
 
+## 1.2.0 · December 6, 2026 · commit `COMMIT`
+
+The extras Camden picked after the second playtest.
+- Private limits: each player taps topics they'd rather skip (oral, sex itself, toys, tied up,
+  spanking and biting, anal, sex in public, threesomes, exes, photos and video). They stay off
+  that player's card, their dares and prizes, and anything their partner does with them. Only
+  they see them; set mid-game, matching squares come off the card straight away.
+- Your own squares: write confessions, things to do and dares in the lobby for tonight, on a
+  phone or the big screen. Anonymous; they come up from the first round hot enough for them.
+- Swaps: two per player per night. Tap a square on your card to swap it.
+- Timers are shared: start one and every screen counts down, then chimes (can be turned off in
+  the big screen's lobby). Most dares now have a timer.
+- Pause for everyone: from any phone or the big screen. Everything stops until anyone carries on.
+- Calm mode: one tap and a phone looks like a plain note, the big screen a clock. Sound and
+  buzzing go quiet.
+- Dropping out: a phone that drops in the lobby keeps its seat and partner for 90 seconds, and a
+  seat whose phone went quiet can be taken back by typing the same name.
+- Keeping the screen awake now grabs the wake lock again whenever the browser lets it go.
+- `npm test`: 97 checks.
+
 ## 1.1.0 · December 6, 2026 · commit `9fffd1b`
 
 From the first playtest.
